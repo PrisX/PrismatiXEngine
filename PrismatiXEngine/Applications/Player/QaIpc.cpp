@@ -834,6 +834,19 @@ struct QaOps {
                     // each so a matching line is never clicked past.
                     for (int step = 0; step < 8; ++step) {
                         const auto state = vm.State();
+                        // A line a Story command's handler shows (ctx.session.say)
+                        // waits on the command, not the Story: a click lets the
+                        // handler go on, which it does on a later frame.
+                        if (state == vn::VMState::WaitingExternal && app.m_scriptHost &&
+                            app.m_scriptHost->WaitsForDialogue()) {
+                            if (++*lines > maxLines)
+                                Fail("PXQA1013", fmt::format("the condition did not hold within {} lines",
+                                                             maxLines));
+                            if (!app.m_session->Dialogue().Finished()) app.m_session->Dialogue().ShowAll();
+                            (void)app.m_scriptServices.advanceDialogue();
+                            app.RecordStorySteps();
+                            break;
+                        }
                         if (state != vn::VMState::WaitingClick && state != vn::VMState::WaitingTimer) break;
                         if (++*lines > maxLines)
                             Fail("PXQA1013", fmt::format("the condition did not hold within {} lines",

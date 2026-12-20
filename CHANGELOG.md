@@ -114,7 +114,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Evening reads as a low sun and sepia and memory as old and faded on every
   tier; under letterbox the stock window becomes a film subtitle in the
   bottom bar; captions fill in `{values}` and tags, keep clear of the
-  message window and are read by screen readers and self-voicing.
+  message window and of the HUD's notices (a caption that would stand on the
+  stock top-left notice plate, or the Starter's top band, sits just below it)
+  and are read by screen readers and self-voicing.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a
@@ -430,6 +432,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - `prismatix build --pseudo-localize` shows every line, option, caption,
   notice, reason, character name and UI string accented and about 40% longer in every language, to find overflow before
   translating.
+  Its accents are letters every bundled font draws (Latin-1 and the
+  Vietnamese and pinyin letters of the Noto CJK fonts), so a packaged
+  pseudo-localised game builds with the stock fonts (it failed `PXPKG1268`).
 - Extensions declare their own UI text per language (`strings` in the
   manifest) and show it with `ctx.ui.text(key)`; games translate it with the
   rest.
@@ -754,6 +759,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - The WASM Preview's `uiLocale` shows a UI string the language lacks (or
   leaves empty) in the project's source language, as the Player does, where
   it showed an empty label; `PXWASM-LOCALE-003` (info) counts them.
+- A journey's `advanceUntil` clicks past a line a command's handler shows
+  with `ctx.session.say`, as a player does; it stopped there and timed out.
 - `prismatix test` with `--data-root` reads each journey's own part of the
   Player log, so an earlier journey's script error no longer fails the
   journeys after it.

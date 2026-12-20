@@ -559,11 +559,15 @@ export function displayTranslation(unit: TranslationUnit, runtime: string): stri
 // ---------------------------------------------------------------------------
 // Pseudo-localisation
 
-const accents: Readonly<Record<string, string>> = {
-  a: "á", b: "ƀ", c: "ç", d: "ď", e: "é", f: "ƒ", g: "ĝ", h: "ĥ", i: "í", j: "ĵ", k: "ķ", l: "ľ", m: "ɱ",
-  n: "ñ", o: "ó", p: "þ", q: "ǫ", r: "ŕ", s: "š", t: "ť", u: "ú", v: "ṽ", w: "ŵ", x: "ẋ", y: "ý", z: "ž",
-  A: "Á", B: "Ɓ", C: "Ç", D: "Ď", E: "É", F: "Ƒ", G: "Ĝ", H: "Ĥ", I: "Í", J: "Ĵ", K: "Ķ", L: "Ľ", M: "Ṁ",
-  N: "Ñ", O: "Ó", P: "Þ", Q: "Ǫ", R: "Ŕ", S: "Š", T: "Ť", U: "Ú", V: "Ṽ", W: "Ŵ", X: "Ẋ", Y: "Ý", Z: "Ž"};
+// Only letters every font the Player and the CLI bundle can draw (Latin-1
+// and the Vietnamese and pinyin letters the Noto CJK fonts carry), so a
+// packaged pseudo-localised game passes the glyph check with the stock
+// fonts. Letters without such a form stay as they are; the brackets and
+// the padding still mark every line.
+export const pseudoLocalizeLetters: Readonly<Record<string, string>> = {
+  a: "á", c: "ç", d: "đ", e: "é", f: "ƒ", i: "í", m: "ḿ", n: "ñ", o: "ó", p: "þ", u: "ú", y: "ý",
+  A: "Á", C: "Ç", D: "Đ", E: "É", I: "Í", M: "Ḿ", N: "Ñ", O: "Ó", P: "Þ", U: "Ú", Y: "Ý"};
+const accents = pseudoLocalizeLetters;
 
 /**
  * Pseudo-localised text: Latin letters accented, about 40% longer (a

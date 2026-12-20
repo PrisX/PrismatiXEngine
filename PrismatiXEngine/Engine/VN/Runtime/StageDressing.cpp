@@ -395,7 +395,8 @@ void Stage::RenderDressing() {
 }
 
 Vec2 Stage::PlaceCaption(const std::string_view at, const bool subtitle, const Vec2 measured, const float width,
-                         const float height, const float safeTopIn, const float safeBottomIn) {
+                         const float height, const float safeTopIn, const float safeBottomIn,
+                         const Rect& keepClear) {
     const float marginX = width * 0.055f;
     const float marginY = height * 0.075f;
     // Never on the HUD: the room between the top and the message window (or
@@ -415,6 +416,20 @@ Vec2 Stage::PlaceCaption(const std::string_view at, const bool subtitle, const V
     if (at == "center") y = safeTop + (safeBottom - safeTop - measured.y) * 0.5f;
     const float least = safeTop + height * 0.02f;
     y = std::clamp(y, least, std::max(least, safeBottom - measured.y - height * 0.02f));
+    // Off the HUD's notices: a caption with the room its band or rule takes
+    // around it that would meet them goes just below them (a bottom one just
+    // above). A notice area taller than a quarter of the screen is not one.
+    if (keepClear.w > 0.0f && keepClear.h > 0.0f && keepClear.h <= height * 0.25f) {
+        const float pad = height * 0.02f;
+        const bool meets = x - pad < keepClear.x + keepClear.w && x + measured.x + pad > keepClear.x &&
+                           y - pad < keepClear.y + keepClear.h && y + measured.y + pad > keepClear.y;
+        if (meets) {
+            const float below = keepClear.y + keepClear.h + pad * 1.5f;
+            const float above = keepClear.y - pad * 1.5f - measured.y;
+            const bool fitsBelow = below + measured.y <= safeBottom - pad;
+            y = at.starts_with("bottom") && above >= safeTop ? above : fitsBelow ? below : std::max(safeTop, above);
+        }
+    }
     return {x, y};
 }
 
@@ -436,7 +451,8 @@ void Stage::RenderCaption(const float width, const float height) {
     std::string at = m_caption.at;
     // Above the message window: a subtitle at the top, a card at the top left.
     if (at.empty()) at = subtitle ? "top" : "top-left";
-    const Vec2 placed = PlaceCaption(at, subtitle, measured, width, height, m_captionSafeTop, m_captionSafeBottom);
+    const Vec2 placed = PlaceCaption(at, subtitle, measured, width, height, m_captionSafeTop, m_captionSafeBottom,
+                                      m_captionKeepClear);
     float x = placed.x;
     float y = placed.y;
     // In: a short rise into place; out: a fade where it stands.

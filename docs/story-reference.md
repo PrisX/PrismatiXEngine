@@ -1176,7 +1176,7 @@ on the Starter's art is [docs/examples/stage-direction.pxstory](examples/stage-d
 | `[mask shape]` | 遮罩 | `vignette` 暗角, `memory` 回憶, `scope` 望遠鏡, `keyhole` 鑰匙孔, `none` 無 | `image=` 圖片 instead of a shape; `amount=` 強度 0…1 (1); `duration=` (800ms) |
 | `[letterbox on\|off]` | 遮幅 | | `size=` 高度, each bar, 0…0.4 of the screen (0.12); `color=` (black); `duration=` (800ms) |
 | `[curtain on\|off]` | 布幕 | | `color=` (black); `duration=` (1s) |
-| `[caption words]` | 字幕 | `none` clears it | `style=` 樣式 `place` 地點時間 / `subtitle` 字幕; `at=` 位置 `top-left`…`bottom-right` (top-left for a card, top for a subtitle; every place keeps clear of the message window); `duration=` how long it stays (4s for a card; a subtitle stays until the next caption) |
+| `[caption words]` | 字幕 | `none` clears it | `style=` 樣式 `place` 地點時間 / `subtitle` 字幕; `at=` 位置 `top-left`…`bottom-right` (top-left for a card, top for a subtitle; every place keeps clear of the message window and of where the HUD shows `[notice]`s); `duration=` how long it stays (4s for a card; a subtitle stays until the next caption) |
 
 - **Particles** are the Player's own sprites (a soft flake, a rain streak, a
   petal, a glow), in depth: nearer ones are bigger, faster and brighter. A

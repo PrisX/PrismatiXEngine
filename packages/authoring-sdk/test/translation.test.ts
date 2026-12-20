@@ -248,7 +248,7 @@ test("UI strings are units too; Story line IDs in strings are not", () => {
 test("pseudo-localisation lengthens and accents the text and keeps every code", () => {
   const text = "Hello {name}, [b]bold[/b] [if=0]rich[else]poor[/if].[w]";
   const pseudo = pseudoLocalize(text);
-  assert.match(pseudo, /^［Ĥéľľó \{name\}, \[b\]ƀóľď\[\/b\] \[if=0\]ŕíçĥ\[else\]þóóŕ\[\/if\]\.\[w\]·+］$/u);
+  assert.match(pseudo, /^［Hélló \{name\}, \[b\]bólđ\[\/b\] \[if=0\]ríçh\[else\]þóór\[\/if\]\.\[w\]·+］$/u);
   const codes = (value: string) => splitStoryText(value).filter((piece) => typeof piece !== "string")
     .map((piece) => typeof piece === "string" ? "" : piece.raw);
   assert.deepEqual(codes(pseudo), codes(text));

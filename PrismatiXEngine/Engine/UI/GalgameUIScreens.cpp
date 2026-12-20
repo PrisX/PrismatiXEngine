@@ -429,6 +429,8 @@ GalgameUI::CaptionArea GalgameUI::CaptionSafeArea() const {
     CaptionArea area{0.0f, m_context.Root() && m_context.Root()->LayoutRect().h > 0.0f
                                ? m_context.Root()->LayoutRect().h : static_cast<float>(m_context.Height())};
     if (m_screen != Screen::HUD || !m_context.Root()) return area;
+    if (m_noticePanel && m_noticePanel->LayoutRect().w > 0.0f && m_noticePanel->LayoutRect().h > 0.0f)
+        area.keepClear = m_noticePanel->LayoutRect();
     if (m_cinema > 0.0f && m_cinemaBand && m_cinemaBand->IsVisibleInTree()) {
         area.bottom = std::min(area.bottom, m_cinemaBand->LayoutRect().y + m_cinemaBand->Translation().y);
         return area;

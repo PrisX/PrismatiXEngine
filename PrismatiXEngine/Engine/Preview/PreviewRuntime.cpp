@@ -433,7 +433,7 @@ void PreviewRuntime::Render(ui::GalgameUI& hud, graphics::Renderer2D& renderer, 
     if (m_scripts) m_scripts->RenderRetained(script::RenderPhase::BeforeStage);
     // Captions keep clear of the HUD's message window, as in the Player.
     const auto safe = hud.CaptionSafeArea();
-    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom);
+    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom, safe.keepClear);
     m_session->Stage().Render();
     if (m_scripts) {
         m_scripts->RenderRetained(script::RenderPhase::AfterStage);

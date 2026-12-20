@@ -292,7 +292,7 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
     view.letterboxColor = dressing.letterboxColor;
     view.caption = dressing.captionShown > 0.0f ? dressing.caption : std::string{};
     const auto safe = m_ui.CaptionSafeArea();
-    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom);
+    m_session->Stage().SetCaptionSafeArea(safe.top, safe.bottom, safe.keepClear);
     view.windowOpacity = m_messageWindowOpacity;
     view.dimReadText = m_dimReadText && m_session->VM().CurrentLineSeen();
     const auto page = NvlPageLines(m_nvlLines);

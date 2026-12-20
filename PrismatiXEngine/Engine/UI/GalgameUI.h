@@ -214,6 +214,9 @@ public:
     struct CaptionArea {
         float top = 0.0f;
         float bottom = 0.0f;
+        // Where the HUD's notices show (its NoticePanel), so a caption never
+        // stands under one; empty without a notice panel.
+        Rect keepClear;
     };
     [[nodiscard]] CaptionArea CaptionSafeArea() const;
     /** True when the mounted route contains a control with this name. */

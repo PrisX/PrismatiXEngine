@@ -11,6 +11,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -184,6 +185,23 @@ int main() {
                     suite.Expect(placed.y >= 0.0f && placed.y + size.y <= limit - 1080.0f * 0.02f + 0.5f &&
                                      placed.x >= 0.0f && placed.x + size.x <= 1920.0f,
                                  "a caption stays on screen and off the message window", at);
+                }
+            }
+        }
+        // Off the HUD's notice: the stock plate at the top left (40, 28,
+        // 560 x 40 on 1280 x 720, here at 1920 x 1080) and the Starter's band at
+        // the top centre. Every top place clears it; a bottom one never moves.
+        for (const px::Rect notice : {px::Rect{60.0f, 42.0f, 840.0f, 60.0f}, px::Rect{360.0f, 24.0f, 1200.0f, 54.0f}}) {
+            for (const char* at : {"top-left", "top", "top-right", "bottom-left", "bottom"}) {
+                for (const bool subtitle : {false, true}) {
+                    const auto placed = Stage::PlaceCaption(at, subtitle, size, 1920.0f, 1080.0f, 0.0f, 810.0f, notice);
+                    const bool overlaps = placed.x < notice.x + notice.w && placed.x + size.x > notice.x &&
+                                          placed.y < notice.y + notice.h && placed.y + size.y > notice.y;
+                    suite.Expect(!overlaps && placed.y + size.y <= 810.0f, "a caption keeps off the notice", at);
+                    if (std::string_view(at).starts_with("bottom"))
+                        suite.Expect(std::abs(placed.y - Stage::PlaceCaption(at, subtitle, size, 1920.0f, 1080.0f, 0.0f,
+                                                                             810.0f).y) < 0.5f,
+                                     "a bottom caption is not moved by a notice at the top", at);
                 }
             }
         }

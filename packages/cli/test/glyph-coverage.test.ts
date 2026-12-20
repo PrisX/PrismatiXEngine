@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
 
-import type {BuildArtifact} from "@prisx/prismatix-authoring-sdk";
+import {pseudoLocalize, pseudoLocalizeLetters, type BuildArtifact} from "@prisx/prismatix-authoring-sdk";
 
-import {glyphWarnings} from "../src/glyph-coverage.js";
+import {fontCoverage, glyphWarnings} from "../src/glyph-coverage.js";
 
 const fonts = new URL("../../../../Resources/Fonts/", import.meta.url);
 const read = async (path: string) => {
@@ -69,4 +69,26 @@ test("a node's own font and player.uiFont count before the fontChain", async () 
   assert.deepEqual(await glyphWarnings(covered, locales, read, uiOnly), []);
   assert.equal((await glyphWarnings({...covered, project: {settings: {}}} as unknown as BuildArtifact,
     locales, read, uiOnly))[0]?.details, "凪 U+51EA first at Content/UI/Title.pxui Calm");
+});
+
+test("every letter pseudo-localisation writes is in every font the Player and the CLI bundle", async () => {
+  const templateFonts = new URL("../../templates/fonts/", import.meta.url);
+  const pseudo = pseudoLocalize("abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  const letters = new Set([...Object.values(pseudoLocalizeLetters), ...pseudo]);
+  letters.delete(" ");
+  const files = [
+    ...["NotoSansTC-Bold.ttf", "NotoSerifJP-Bold.ttf", "NotoSerifJP-SemiBold.ttf", "NotoSerifTC-Bold.ttf"]
+      .map((name) => new URL(name, fonts)),
+    ...["NotoSansTC-VF.ttf", "NotoSansSC-VF.ttf", "NotoSansJP-VF.ttf", "NotoSansKR-VF.ttf"]
+      .map((name) => new URL(name, templateFonts)),
+  ];
+  for (const file of files) {
+    const coverage = fontCoverage(new Uint8Array(await readFile(file)));
+    assert.ok(coverage, file.pathname);
+    const missing = [...letters].filter((letter) => {
+      const point = letter.codePointAt(0)!;
+      return !coverage.some(([first, last]) => point >= first && point <= last);
+    });
+    assert.deepEqual(missing, [], `${file.pathname} cannot draw ${missing.join("")}`);
+  }
 });

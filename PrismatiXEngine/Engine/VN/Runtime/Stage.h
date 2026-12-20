@@ -297,11 +297,16 @@ public:
     // Where a caption `measured` big stands for `at` (top-left .. bottom-right,
     // center) on a width x height Stage, kept within [safeTop, safeBottom]
     // (safeBottom <= 0: the full height).
+    // `keepClear` is where the HUD shows its notices: a caption that would
+    // stand on it moves below it (above it at the bottom), so the two never
+    // draw over each other.
     [[nodiscard]] static Vec2 PlaceCaption(std::string_view at, bool subtitle, Vec2 measured, float width,
-                                           float height, float safeTop, float safeBottom);
-    void SetCaptionSafeArea(float top, float bottom) {
+                                           float height, float safeTop, float safeBottom,
+                                           const Rect& keepClear = {});
+    void SetCaptionSafeArea(float top, float bottom, const Rect& keepClear = {}) {
         m_captionSafeTop = top;
         m_captionSafeBottom = bottom;
+        m_captionKeepClear = keepClear;
     }
     // True while a dressing fades in or out (QA waits for it).
     [[nodiscard]] bool DressingMoving() const;
@@ -825,6 +830,7 @@ private:
     CaptionState m_caption;
     float m_captionSafeTop = 0.0f;
     float m_captionSafeBottom = 0.0f;
+    Rect m_captionKeepClear;
     bool m_restoringActors = false;
     // A picture missing while the author writes (a `PrismatiX-missing/<name>`
     // reference the compiler kept, or any file that is not there when

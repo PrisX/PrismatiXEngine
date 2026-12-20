@@ -18,6 +18,8 @@
 //   4. UI slots: the extension's button joins the stock title menu under
 //      Quit (title.menu) and the quick menu's row left of its first word
 //      (hud.quick-menu); clicking the HUD one runs the extension's Action.
+//   5. A line a command's handler shows (ctx.session.say) is clicked past by
+//      advanceUntil like any other line, and the handler then goes on.
 //
 // The project is a Starter with the built-in placeholder art, created by
 // this script with this checkout's tools.
@@ -77,6 +79,7 @@ function runCli(cliArguments) {
 const story = `*start
 [var score=""]
 [var rang=0]
+[var said=0]
 [direction off]
 [bg sky transition=none]
 [show mannequin_a neutral center transition=none]
@@ -84,6 +87,8 @@ const story = `*start
 我養了一隻[wave]貓[/wave]。
 [net.score]
 分數是{score}。
+[say.line]
+說完了。
 [camera zoom=2 duration=0]
 放大了。
 [end]
@@ -97,6 +102,7 @@ const manifestFor = (origin) => ({
   commands: [
     {id: "draw.boxes", displayName: "Boxes", await: false, rollback: "transient", parameters: []},
     {id: "net.score", displayName: "Score", await: true, rollback: "boundary", parameters: []},
+    {id: "say.line", displayName: "Say", await: true, rollback: "boundary", parameters: []},
   ],
   actions: [{id: "journey.ring", displayName: "Ring", parameters: []}],
   slots: [{slot: "title.menu", screen: "ui/TitleSlot.tsx"}, {slot: "hud.quick-menu", screen: "ui/QuickSlot.tsx"}],
@@ -135,6 +141,11 @@ defineCommand("draw.boxes", () => {
 
 defineAction("journey.ring", () => {
   ctx.variables.set("rang", Number(ctx.variables.get("rang") ?? 0) + 1);
+});
+
+defineCommand("say.line", async () => {
+  await ctx.session.say("電話響了。");
+  ctx.variables.set("said", 1);
 });
 
 defineCommand("net.score", async () => {
@@ -189,6 +200,10 @@ export default async function extensionRuntime(px) {
   await px.screenshot(shots.backlog);
   await px.route("closeModal", "backlog");
   await px.waitFor({modal: "", idle: true}, {timeoutMs: 20_000}).catch(() => undefined);
+  const afterSay = await px.advanceUntil({textContains: "說完了"}, {timeoutMs: 60_000});
+  await px.log("journey: after the handler's line " + JSON.stringify(afterSay.dialogue.text));
+  if (Number(await px.variable("said")) !== 1)
+    throw new Error("advanceUntil passed the handler's line but the handler did not go on");
   await px.advanceUntil({textContains: "放大了"}, {timeoutMs: 60_000});
   await px.waitFor({idle: true}, {timeoutMs: 20_000}).catch(() => undefined);
   await px.screenshot(shots.zoomed);

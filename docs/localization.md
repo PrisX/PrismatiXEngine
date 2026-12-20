@@ -195,14 +195,16 @@ prismatix build --pseudo-localize
 
 builds the game with every line, option, caption, notice, reason,
 character name and UI string accented, about 40%
-longer and bracketed (`［Ĥéľľó {name}······］`) in every language, tags and
+longer and bracketed (`［Hélló {name}······］`) in every language, tags and
 placeholders kept. The Player's stock screens (title, settings, save and
 load, HUD buttons) are pseudo-localised too, from the words they show in
 that language, unless the project's `ui.<key>` string replaces them. Text that overflows its box, or that the game does not
 translate (it stays plain), shows before a translator is paid. Use it with
-`--artifact-only` for an editor's Preview; never ship it. Packaging it
-(without `--artifact-only`) needs fonts with the accented Latin letters
-(`PXPKG1268` names the ones missing).
+`--artifact-only` for an editor's Preview; never ship it. The accented
+letters are ones every font the Player and `prismatix create` bundle can
+draw (Latin-1 and the Vietnamese and pinyin letters), so a packaged
+pseudo-localised build passes the glyph check with the stock fonts; a font of
+the project's own without them is `PXPKG1268`, which names the letters.
 
 ## Voice
 

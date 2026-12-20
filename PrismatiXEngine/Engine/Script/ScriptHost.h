@@ -254,6 +254,9 @@ public:
     [[nodiscard]] std::shared_ptr<ui::IActionProvider> CreateActionProvider();
     void Update(float deltaSeconds);
     bool AdvanceDialogueWait(vn::Dialogue& dialogue);
+    // True while a Story command's handler waits for the player to click
+    // past the line it showed (ctx.session.say); a click is AdvanceDialogueWait.
+    [[nodiscard]] bool WaitsForDialogue() const;
     void RenderRetained(RenderPhase phase);
     [[nodiscard]] bool HasPendingCommand() const;
     [[nodiscard]] bool HasPendingAction() const;

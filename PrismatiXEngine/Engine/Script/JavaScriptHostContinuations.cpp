@@ -611,6 +611,17 @@ void ScriptHost::DeliverDialogueLines() {
             for (const auto& diagnostic : delivered.Diagnostics()) diag::Emit(diagnostic);
 }
 
+bool ScriptHost::WaitsForDialogue() const {
+    return std::ranges::any_of(m_impl->pendingCommands,
+                               [](const auto& pending) {
+                                   return !pending.cancelRequested && pending.wait.kind == "dialogue" &&
+                                          pending.wait.remainingSeconds <= 0.0f;
+                               }) ||
+           std::ranges::any_of(m_impl->extensionRealms, [](const auto& realm) {
+               return realm->WaitsForDialogue();
+           });
+}
+
 bool ScriptHost::HasPendingCommand() const {
     return std::ranges::any_of(m_impl->pendingCommands,
                                [](const auto& pending) {
