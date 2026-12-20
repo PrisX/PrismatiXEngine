@@ -112,6 +112,9 @@ export default async function chapterCard(px) {
   // 1. With the title of the [chapter] just run, fitted to its box.
   report.first = await card(px);
   if (report.first.text !== ${JSON.stringify(longTitle)}) problems.push("first card: " + JSON.stringify(report.first));
+  // The game has finished starting (the title's fade out, which a slow
+  // machine is still in when the card shows) before the player goes on.
+  await px.waitFor({appState: "game"}, {timeoutMs: 15_000});
   // 2. The full-screen Dismiss goes back to the HUD; the Story goes on.
   if (opened) {
     await px.click("Dismiss");
