@@ -138,8 +138,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`storyPerformances`), whose steps are `[camera]`, `[shake]`, `[flash]`,
   `[tone]` and other stage commands with `%parameters`. A performance is
   its steps written out, so saves, rollback, skipping, auto mode and reduced
-  motion treat it as those commands. `storyPerformanceList()` gives editors
-  the names, descriptions and parameters in four languages.
+  motion treat it as those commands; the Preview jumps past it with each
+  step at its end. `storyPerformanceList()` gives editors the names,
+  descriptions and parameters in four languages, `findStoryPerformanceUses()`
+  every use of one to rename it; a misspelt name is told the nearest one.
 - GPU stage with effects, camera motion, layered portraits and timelines
   (`.pxtimeline`; `.pxanim` files also play).
 - Saves and rollback keep moves in progress; a save made during a
@@ -598,6 +600,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   (`displayNames`, `descriptions`: zh-TW, zh-CN, ja, en), which registry
   search results, extension pages and static indexes carry; the official
   packs fill them and list preview `screenshots`.
+- The Preview (native and WASM) jumps to a line after timed stage commands
+  (`[camera]`, `[depth]`, `[move]`, `[anim]`, a tween, `[flash]`, `[tone]`,
+  a transition, a `[perform]`) instead of refusing (`PXPREVIEW1704`): each
+  lands at its end, the stage the same as playing through. Two animations of
+  one target in a row both land while skipping, and a built-in command given
+  typed numbers or switches in Runtime IR now uses them.
 - The Preview (native and WASM) knows the project's screens as routes and
   draws one where the Story or an extension opens it (Map select's map at
   the choice after `[map.open]`), and back to the HUD when it closes. An

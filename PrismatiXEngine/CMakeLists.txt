@@ -1394,6 +1394,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
             set_tests_properties(PrismatiX.Player.CameraDepthJourney.${variant} PROPERTIES
                 LABELS "native;e2e;player;stage" TIMEOUT 600 PROCESSORS 2)
         endforeach()
+        # A project's own .pxperform validates, packs and plays; saved,
+        # loaded and rolled back halfway it lands where playing through does
+        # (scripts/test-perform-journey.mjs).
+        add_test(NAME PrismatiX.Player.PerformJourney
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-perform-journey.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.PerformJourney PROPERTIES
+            LABELS "native;e2e;player;stage" TIMEOUT 600 PROCESSORS 2)
         # A chapter card the Story pushes shows its [chapter] (as the first
         # command too) and closes with Dismiss and Escape
         # (scripts/test-chapter-card-journey.mjs).

@@ -998,7 +998,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1048,7 +1048,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1098,7 +1098,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1148,7 +1148,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1213,7 +1213,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1265,7 +1265,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1300,7 +1300,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -1954,7 +1954,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,
@@ -2014,7 +2014,7 @@
       ],
       "previewSafe": true,
       "rollbackSafe": true,
-      "seekSafe": false
+      "seekSafe": true
     },
     {
       "allowAdditionalParameters": true,

@@ -1,4 +1,5 @@
 import {compileStory, parseStory} from "./story.js";
+import type {StoryPerformanceLibrary} from "./story-performances.js";
 import {fnv1a64 as stableId} from "./fnv1a64.js";
 import {authorDiagnostics} from "./diagnostic-hints.js";
 import {normalizeStoryName} from "./story-names.js";
@@ -83,6 +84,8 @@ export interface StoryProjectCompileContext {
   readonly storyAssets?: StoryAssetIndex;
   /** Project-wide macros every scene may call (`storyMacros` in prismatix.json). */
   readonly storyMacros?: StoryMacroLibrary;
+  /** Stock performances and the project's `storyPerformances` files every scene may [perform]. */
+  readonly performances?: StoryPerformanceLibrary;
   /** Layered portrait descriptors `[face]` reads. */
   readonly portraits?: StoryPortraitIndex;
   /**
@@ -114,7 +117,7 @@ function storyCompilationSnapshot(context: StoryProjectCompileContext): StoryCom
     context.documentId ?? context.storyIndex.id,
     context.characters, context.game, context.extensions,
     context.resources, context.resourceAssets, context.storyAssets?.fingerprint,
-    context.storyMacros?.fingerprint, context.portraits?.fingerprint,
+    context.storyMacros?.fingerprint, context.performances?.fingerprint, context.portraits?.fingerprint,
     context.unsyncedStoryIds ?? "error", context.missingImages ?? "error",
   ]);
   const sources = context.storyIndex.scenes.map((scene) => {
@@ -949,7 +952,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
     compileInputs: JSON.stringify([
       documentId, context.locale, context.characters, context.game,
       context.extensions, context.resources, context.resourceAssets,
-      context.storyAssets?.fingerprint, context.storyMacros?.fingerprint,
+      context.storyAssets?.fingerprint, context.storyMacros?.fingerprint, context.performances?.fingerprint,
       context.portraits?.fingerprint, context.missingImages ?? "error",
     ]),
   };
@@ -1048,6 +1051,7 @@ function compileStoryProjectInternal(context: StoryProjectCompileContext,
           ...(context.resourceAssets === undefined ? {} : {resourceAssets: context.resourceAssets}),
           ...(context.storyAssets === undefined ? {} : {storyAssets: context.storyAssets}),
           ...(context.storyMacros === undefined ? {} : {storyMacros: context.storyMacros}),
+          ...(context.performances === undefined ? {} : {performances: context.performances}),
           ...(context.portraits === undefined ? {} : {portraits: context.portraits}),
           ...(context.missingImages === undefined ? {} : {missingImages: context.missingImages}),
         });

@@ -630,6 +630,14 @@ std::vector<CommandDescriptor> MakeBuiltins() {
                         W::Async),
              {Sample({{"path", "Content/Motion/sample.pxmotion"}})}));
     add(With(Descriptor("stage_motion_stop", StageMotionStop, H::Session, "Animation"), {Sample({})}));
+    // Timed stage and camera changes are not waited out by a seek: it lands
+    // them at their end state at once (Stage fast-forward; a flash or tone is
+    // finished, a screen effect clip played to its end), so the Preview can
+    // jump past them. A .pxanim clip and a stage motion still stop a seek.
+    for (auto& descriptor : builtins)
+        if (descriptor.rollbackPolicy == R::Reversible &&
+            (descriptor.host == H::Vm || descriptor.opcode == ScreenTransition || descriptor.opcode == ScreenEffect))
+            descriptor.seekSafe = true;
     return builtins;
 }
 

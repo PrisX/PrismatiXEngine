@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {compileStory, createStoryPerformanceLibrary, parseStory, stockStoryPerformances, storyCommandSchema,
+import {compileProject, compileStory, createStoryPerformanceLibrary, findStoryPerformanceUses, parseStory,
+  StoryProjectCompilationCache, stockStoryPerformances, storyCommandSchema,
   storyPerformanceList} from "../src/index.js";
 import type {CharacterDocument, StoryPerformanceLibrary} from "../src/index.js";
 
@@ -103,4 +104,46 @@ test("a bad [perform] call names the problem and the call to write", () => {
   assert.equal(code("[perform impact nobody]"), "PXSTORY1113");
   const hint = compile("[perform reveal]").diagnostics[0]?.hint;
   assert.match(hint ?? "", /\[perform reveal who=/u);
+});
+
+const slam = (label: string, shake = "[shake 200ms 6]") => JSON.stringify({format: "PrismatiXPerformance",
+  schemaRevision: 1, name: "slam", labels: four(label), parameters: [{name: "who", kind: "who", labels: four("Who")}],
+  length: "1s", steps: [{at: "0ms", do: shake}, {at: "300ms", do: "[camera push-in %who 400ms]"}]});
+
+test("a project's own performances compile in validate, pack and the live check", () => {
+  const cache = new StoryProjectCompilationCache();
+  const build = (performance: string, scene = "[perform slam kei]\nAfter.\n") => compileProject({
+    project: {name: "Perform", storyPerformances: ["Story/slam.pxperform"]},
+    documents: {"Content/Characters/kei.pxcharacter": kei},
+    sourceFiles: {"Story/main.pxstory": scene, "Story/slam.pxperform": performance},
+    storyCompilationCache: cache});
+  const first = build(slam("Slam"));
+  assert.equal(first.valid, true, JSON.stringify(first.diagnostics));
+  const kinds = (result: ReturnType<typeof compileProject>) => result.artifact!.runtimeIr.operations
+    .map(({kind}) => kind).filter((kind) => !["jump", "label", "endStory"].includes(kind));
+  assert.deepEqual(kinds(first), ["shake", "wait", "camera", "wait", "narration"]);
+  // The cached build sees a changed performance file.
+  const changed = build(slam("Slam", "[flash 200ms]"));
+  assert.equal(changed.valid, true, JSON.stringify(changed.diagnostics));
+  assert.deepEqual(kinds(changed), ["effect", "wait", "camera", "wait", "narration"]);
+  // A misspelt name points at the nearest one by the name the author sees.
+  const misspelt = build(slam("Door slam"), "[perform slma kei]\n");
+  const unknown = misspelt.diagnostics.find(({code: found}) => found === "PXSTORY1451");
+  assert.match(unknown?.message ?? "", /nearest is “Door slam”/u);
+  assert.equal(unknown?.hint, "[perform slam]");
+});
+
+test("findStoryPerformanceUses finds every [perform] of a name, to rename it", () => {
+  const files = {
+    "Story/a.pxstory": "[perform slam kei]\n[perform  name=Slam]\n[perform slammer]\n; [perform slam]\n",
+    "Story/b.pxstory": "[macro hit]\n  [perform \"slam\" kei wait=false]\n[endmacro]\n",
+    "Story/slam.pxperform": "{\"name\": \"slam\"}",
+  };
+  const uses = findStoryPerformanceUses(files, "slam");
+  assert.deepEqual(uses.map(({path, line, column}) => `${path}:${line}:${column}`),
+    ["Story/a.pxstory:1:10", "Story/a.pxstory:2:16", "Story/b.pxstory:2:13"]);
+  let renamed = files["Story/a.pxstory"];
+  for (const use of uses.filter(({path}) => path === "Story/a.pxstory").reverse())
+    renamed = renamed.slice(0, use.offset) + "door-slam" + renamed.slice(use.offset + use.length);
+  assert.equal(renamed, "[perform door-slam kei]\n[perform  name=door-slam]\n[perform slammer]\n; [perform slam]\n");
 });

@@ -6,8 +6,10 @@
 #include "Engine/Preview/PreviewSession.h"
 #include "Engine/Session/RuntimeSession.h"
 #include "Engine/Platform/Input.h"
+#include "Engine/Progression/SaveJsonInternal.h"
 #include "Engine/UI/UIContext.h"
 #include "Engine/UI/UITypeRegistry.h"
+#include "Tests/TestSupport/SaveCompatibilityFixture.h"
 #include "Tests/TestSupport/TestHarness.h"
 
 #include <SDL3/SDL.h>
@@ -17,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <ranges>
@@ -1132,6 +1135,114 @@ int main() {
                              px::sdk::PreviewSessionStatus::UnsafeOperation &&
                          !blocked.diagnostics.empty(),
                      "seek refuses operations without an explicit safety contract");
+    });
+
+    // Jumping past timed stage commands lands them at their end state: the
+    // stage after the jump is the stage after playing through in real time.
+    suite.Run("JumpPastTimedStageCommandsEqualsPlayingThrough", [&] {
+        px::test::TempDirectory directory("preview-jump-timed");
+        px::test::savecompat::WriteAssets(directory.path);
+        const auto ms = [](const int value) { return std::to_string(value) + "ms"; };
+        const auto tween = Json{{"target", "aoi"}, {"y", -12.0}, {"scale", 1.1}, {"duration", 300}}.dump();
+        // The last three groups are what [perform impact aoi], [perform
+        // flashback-in] and [perform tension aoi] compile to.
+        const std::string story = Document("timed", 1, Json::array({
+            Operation("bg", "background", {{"asset", "Content/Images/room.png"}, {"duration", "0ms"}}),
+            Operation("aoi", "showCharacter", {{"character", "aoi"}, {"sprite", "Content/Images/aoi.png"},
+                                                {"position", "1"}, {"transition", "none"}}),
+            Operation("start", "narration", {{"text", "Start"}}),
+            Operation("camera", "camera", {{"x", "20"}, {"zoom", "1.2"}, {"rotate", "-2"}, {"duration", ms(400)},
+                                           {"wait", "true"}}),
+            Operation("move", "camera", {{"move", "push-in"}, {"target", "aoi"}, {"duration", ms(300)},
+                                         {"wait", "false"}}),
+            Operation("depth", "timeline", {{"mode", "depth"}, {"target", "$bg"}, {"value", "3"},
+                                            {"duration", ms(400)}}),
+            Operation("anim", "timeline", {{"mode", "animate"}, {"target", "aoi"}, {"x", "40"}, {"alpha", "200"},
+                                           {"duration", ms(300)}, {"wait", "true"}}),
+            Operation("tween", "customNode", {{"type", "tween"}, {"value", tween}}),
+            Operation("impact-shake", "shake", {{"duration", ms(300)}, {"amplitude", "8"}}),
+            Operation("impact-flash", "effect", {{"value", "flash"}, {"color", "FFFFFF"}, {"alpha", "0.7"},
+                                                 {"duration", ms(180)}, {"loop", "1"}}),
+            Operation("impact-push", "camera", {{"move", "push-in"}, {"target", "aoi"}, {"amount", "0.3"},
+                                                {"duration", ms(120)}, {"ease", "outCubic"}, {"wait", "false"}}),
+            Operation("impact-wait", "wait", {{"duration", ms(450)}}),
+            Operation("impact-back", "camera", {{"move", "pull-back"}, {"duration", ms(500)}, {"wait", "false"}}),
+            Operation("impact-end", "wait", {{"duration", ms(500)}}),
+            Operation("flash-in", "effect", {{"value", "flash"}, {"color", "FFFFFF"}, {"alpha", "1"},
+                                             {"duration", ms(500)}, {"loop", "1"}}),
+            Operation("flash-wait", "wait", {{"duration", ms(250)}}),
+            Operation("tone", "effect", {{"value", "tone"}, {"mode", "memory"}, {"duration", "0"}}),
+            Operation("mask", "timeline", {{"mode", "mask"}, {"value", "memory"}, {"duration", "0"}}),
+            Operation("flash-end", "wait", {{"duration", ms(350)}}),
+            Operation("tension-push", "camera", {{"move", "push-in"}, {"target", "aoi"}, {"amount", "0.6"},
+                                                 {"duration", ms(4000)}, {"wait", "false"}}),
+            Operation("tension-sway", "camera", {{"move", "sway"}, {"amount", "0.4"}, {"duration", ms(1000)},
+                                                 {"wait", "false"}}),
+            Operation("tension-end", "wait", {{"duration", ms(4000)}}),
+            Operation("end", "narration", {{"text", "End"}}),
+        }));
+        const int target = 22;
+        // The stage as a save keeps it, without the clocks of the sway and
+        // the (finished) shake: how long they ran is not where they ended.
+        const auto stage = [](px::RuntimeSession& runtime) {
+            auto state = runtime.Stage().CaptureState();
+            state.cameraSwayTime = 0.0f;
+            state.shakePhase = 0.0f;
+            return px::progress::save_json::StageToJson(state);
+        };
+        // Equal, but for float rounding in an eased value.
+        const std::function<bool(const Json&, const Json&)> same = [&](const Json& a, const Json& b) {
+            if (a.is_number() && b.is_number()) return std::abs(a.get<double>() - b.get<double>()) < 0.01;
+            if (a.type() != b.type() || a.size() != b.size()) return false;
+            if (a.is_object()) return std::ranges::all_of(a.items(), [&](const auto& item) {
+                return b.contains(item.key()) && same(item.value(), b[item.key()]);
+            });
+            if (a.is_array()) {
+                for (std::size_t index = 0; index < a.size(); ++index)
+                    if (!same(a[index], b[index])) return false;
+                return true;
+            }
+            return a == b;
+        };
+
+        RuntimeFixture played;
+        played.vfs.MountDirectory(directory.path.string());
+        auto playing = std::make_unique<px::preview::PreviewSession>(played.runtime);
+        suite.Require(playing->Apply({"timed", 1, story}).accepted, "the Story applies");
+        std::uint64_t now = 0;
+        int settle = 0;
+        for (int frame = 0; frame < 4000 && settle < 120; ++frame) {
+            (void)playing->Tick(now += 16, 0.016f);
+            const bool waiting = played.runtime.VM().State() == px::vn::VMState::WaitingClick;
+            if (waiting && playing->State().operationIndex == target) ++settle;
+            else if (waiting) (void)playing->Advance();
+            else if (played.runtime.VM().State() == px::vn::VMState::Paused) (void)playing->Play();
+        }
+        suite.Require(settle == 120 && played.runtime.Dialogue().State().fullText == "End",
+                      "playing through reaches the last line",
+                      std::to_string(playing->State().operationIndex) + " " +
+                          std::to_string(static_cast<int>(played.runtime.VM().State())) + " " +
+                          played.runtime.Dialogue().State().fullText);
+
+        RuntimeFixture jumped;
+        jumped.vfs.MountDirectory(directory.path.string());
+        auto jumping = std::make_unique<px::preview::PreviewSession>(jumped.runtime);
+        suite.Require(jumping->Apply({"timed", 1, story}).accepted, "the Story applies again");
+        const auto seeked = jumping->SeekStory({target, {}});
+        std::string codes;
+        for (const auto& diagnostic : seeked.diagnostics) codes += diagnostic.code + " ";
+        suite.Require(seeked.accepted && jumped.runtime.Dialogue().State().fullText == "End",
+                      "the Preview jumps past camera, depth, anim, tween and performances", codes);
+        const Json expected = stage(played.runtime);
+        const Json actual = stage(jumped.runtime);
+        suite.Expect(same(expected, actual), "the stage after the jump equals the stage after playing through",
+                     "played " + expected.dump() + "\njumped " + actual.dump());
+        const auto end = jumped.runtime.Stage().CaptureState();
+        const auto aoi = std::ranges::find(end.actors, std::string("aoi"), &decltype(end.actors)::value_type::name);
+        suite.Expect(std::abs(end.cameraRotation + 2.0f) < 0.01f && end.cameraSway > 0.0f &&
+                         end.depths.size() == 1 && end.dressing.tone == "memory" && aoi != end.actors.end() &&
+                         std::abs(aoi->alpha - 200.0f) < 0.01f && std::abs(aoi->scale - 1.1f) < 0.01f,
+                     "the jump lands on the commands' end state, not their start", actual.dump());
     });
 
     suite.Run("ExtensionCommandsSayWhatPreviewDoes", [&] {

@@ -206,7 +206,12 @@ bool MapTypedCustomNode(vn::Command& command,
                              std::to_string(operationIndex));
             continue;
         }
-        AddCommandValue(command, parameter.name, std::move(*converted));
+        // A built-in reads numbers and switches as written text, as the
+        // Story's own commands give them: a typed one would be passed over.
+        if (vn::CommandRegistry::FindBuiltin(descriptor.id) && (found->is_number() || found->is_boolean()))
+            command.args.push_back({parameter.name, found->dump()});
+        else
+            AddCommandValue(command, parameter.name, std::move(*converted));
     }
     for (auto field = arguments.begin(); field != arguments.end(); ++field) {
         if (parameters.contains(field.key())) continue;

@@ -148,6 +148,8 @@ export class ProjectModel {
   storyAssetRoots: StoryAssetRoots | undefined;
   /** prismatix.json `storyMacros`: files every scene may call macros from. */
   storyMacroPaths: readonly string[] = [];
+  /** prismatix.json `storyPerformances`: `.pxperform` files every scene may [perform]. */
+  storyPerformancePaths: readonly string[] = [];
   storyAssets: StoryAssetIndex | undefined;
   resourceIncludes: readonly string[] = [];
   /** Files the build packages: resourceIncludes plus cataloged asset sources. */
@@ -349,6 +351,7 @@ export class ProjectModel {
     this.resourceIncludes = value.resourceIncludes;
     this.storyAssetRoots = value.storyAssets;
     this.storyMacroPaths = (value as {storyMacros?: readonly string[]}).storyMacros ?? [];
+    this.storyPerformancePaths = (value as {storyPerformances?: readonly string[]}).storyPerformances ?? [];
     this.refreshFiles();
   }
 
@@ -415,6 +418,10 @@ export class ProjectModel {
       storyMacros = (api.createStoryMacroLibrary as (files: {path: string; source: string}[],
         extensions: readonly ExtensionManifest[]) => {library: StoryProjectCompileContext["storyMacros"]})(
         this.storyMacroPaths.map((path) => ({path, source: read(path) ?? ""})), this.extensions).library;
+    let performances: unknown;
+    if (this.storyPerformancePaths.length > 0 && typeof api.createStoryPerformanceLibrary === "function")
+      performances = (api.createStoryPerformanceLibrary as (files: {path: string; source: string}[]) => {library: unknown})(
+        this.storyPerformancePaths.map((path) => ({path, source: read(path) ?? ""}))).library;
     let portraits: StoryProjectCompileContext["portraits"];
     if (typeof api.createStoryPortraitIndex === "function" &&
         Object.values(sourceFiles).some((source) => /^[ \t]*\[\s*face\s/mu.test(source))) {
@@ -444,6 +451,7 @@ export class ProjectModel {
     }
     return {
       ...(storyMacros === undefined ? {} : {storyMacros}),
+      ...(performances === undefined ? {} : {performances} as Partial<StoryProjectCompileContext>),
       ...(portraits === undefined ? {} : {portraits}),
       storyIndex: this.storyIndex,
       storyIndexPath: this.storyIndexPath,

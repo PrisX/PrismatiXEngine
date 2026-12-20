@@ -20,6 +20,9 @@ bool Stage::Animate(const std::string& target, const TweenSpec& spec) {
         (spec.hasX && !std::isfinite(spec.x)) ||
         (spec.hasY && !std::isfinite(spec.y))))
         return false;
+    // Skipping or seeking, a running animation has already ended: it lands
+    // before this one starts from where it left the target.
+    if (m_fastForward) UpdateTweens(60.0f);
     Tween tween;
     tween.name = target;
     tween.spec = spec;

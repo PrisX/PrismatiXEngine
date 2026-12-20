@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 
+import {closestName} from "./player-ui-contract.js";
 import {isSafeResourcePath} from "./resources.js";
 import {substituteMacroParameters} from "./story-macros.js";
 import {normalizeStoryName} from "./story-names.js";
@@ -305,7 +306,12 @@ export function expandStoryPerformances(nodes: readonly StoryNode[], options: {
     }
     const performance = library.performances.get(written.toLowerCase());
     if (performance === undefined) {
-      diagnostics.push(issue("PXSTORY1451", `${written} is not a performance`, node, `Write one of ${names()}`));
+      const near = closestName(written.toLowerCase(), [...library.performances.keys()], 3) ??
+        [...library.performances.values()].find((item) => Object.values(item.labels).includes(written))?.name;
+      const nearest = near === undefined ? undefined : library.performances.get(near);
+      diagnostics.push(issue("PXSTORY1451", nearest === undefined ? `${written} is not a performance`
+        : `${written} is not a performance; the nearest is “${nearest.labels.en ?? nearest.name}”`, node,
+      nearest === undefined ? `Write one of ${names()}` : `[perform ${nearest.name}]`));
       continue;
     }
     const wait = named("wait");
@@ -387,4 +393,37 @@ export function expandStoryPerformances(nodes: readonly StoryNode[], options: {
     });
   }
   return {nodes: output, diagnostics};
+}
+
+/** One `[perform name]` in a Story: where the name is written, to replace it. */
+export interface StoryPerformanceUse {
+  readonly path: string;
+  /** 1-based line and column of the name. */
+  readonly line: number;
+  readonly column: number;
+  /** UTF-16 offset of the name in the file, and its length as written. */
+  readonly offset: number;
+  readonly length: number;
+}
+
+/**
+ * Every `[perform name …]` that plays the performance `name`, across the
+ * given Story files (macro bodies included), for an editor to rename it:
+ * replace each use's `length` characters at `offset`, last first.
+ */
+export function findStoryPerformanceUses(files: Readonly<Record<string, string>>, name: string): StoryPerformanceUse[] {
+  const wanted = name.toLowerCase();
+  const uses: StoryPerformanceUse[] = [];
+  const pattern = /^([ \t\u3000]*\[[ \t]*perform[ \t]+(?:name[ \t]*=[ \t]*)?)(["']?)([^\s\]"'=]+)\2(?=[\s\]])/gmu;
+  for (const [path, source] of Object.entries(files)) {
+    if (!path.endsWith(".pxstory")) continue;
+    for (const match of source.matchAll(pattern)) {
+      if (match[3]!.toLowerCase() !== wanted) continue;
+      const offset = match.index! + match[1]!.length + match[2]!.length;
+      const before = source.slice(0, offset);
+      const line = before.split("\n").length;
+      uses.push({path, line, column: offset - before.lastIndexOf("\n"), offset, length: match[3]!.length});
+    }
+  }
+  return uses;
 }

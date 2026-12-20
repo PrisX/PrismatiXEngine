@@ -495,7 +495,8 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         command.Has("color")) {
         // A coloured flash: `color` is RRGGBB, `alpha` the peak 0..1, `duration`
         // the whole rise-and-fall in milliseconds and `loop` the repeat count.
-        if (m_vm.FastForward()) return true;
+        // Over when skipping or seeking: its end state is no flash.
+        if (m_vm.FastForward() || m_vm.Seeking()) return true;
         const std::string hex = command.Get("color");
         Color color{255, 255, 255, 255};
         if (hex.size() == 6 || (hex.size() == 7 && hex[0] == '#')) {
@@ -537,6 +538,11 @@ bool RuntimeSession::ExecuteCommand(const vn::Command& command) {
         const double durationMs = CommandNumber(command, "duration", 0.0);
         if (durationMs > 0.0 && selected->duration > 0.0f)
             speed = selected->duration / static_cast<float>(durationMs / 1000.0);
+        // A seek lands the clip at its end at once (a looping one keeps playing).
+        if (m_vm.Seeking() && !selected->loop) {
+            if (const auto handle = m_timeline.Play(selected->id, false, speed)) (void)m_timeline.Finish(handle);
+            return true;
+        }
         const bool await = CommandBool(command, "await");
         const auto handle = m_timeline.Play(selected->id, await, speed);
         if (await && handle) { m_awaitingTimeline = handle; m_vm.WaitExternal(); }

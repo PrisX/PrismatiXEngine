@@ -2486,12 +2486,19 @@ listed in prismatix.json (`"storyPerformances": ["Story/door-slam.pxperform"]`):
   back, landed at its end while skipping, played in auto mode and with the
   camera still under reduced motion exactly as those commands are, on every
   renderer and on the web.
-- Mistakes say what to write: an unknown name is `PXSTORY1451`, a missing or
-  unknown value `PXSTORY1453`, a broken file `PXSTORY1450`.
+- The Preview jumps past a performance (and past `[camera]`, `[depth]`,
+  `[move]` and other timed stage commands) to any later line, with each at
+  its end, as playing through leaves it.
+- Mistakes say what to write: an unknown name is `PXSTORY1451` and names the
+  nearest performance (“the nearest is “Door slam””), a missing or unknown
+  value `PXSTORY1453`, a broken file `PXSTORY1450`.
 - Editors: `storyPerformanceList(library)` lists the stock and project
   performances with their names, descriptions and parameters in Traditional
   and Simplified Chinese, Japanese and English, for a picker and a preview;
-  `createStoryPerformanceLibrary(files)` reads the project's files.
+  `createStoryPerformanceLibrary(files)` reads the project's files (pass the
+  library as `performances` to `compileStory` or `compileStoryProject`);
+  `findStoryPerformanceUses(files, name)` finds every `[perform name]` in the
+  project's Stories, with its place, to rename a performance.
 
 `.pxmotion` is a UTF-8 JSON resource, not a TypeScript program. It contains a
 logical canvas, image layers, and keyed tracks. TypeScript authors can use
