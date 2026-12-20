@@ -171,10 +171,12 @@ let pnpmEntry;
  * run`, else the first on PATH, in any shape a PATH holds it (an executable,
  * npm's or Corepack's shim, pnpm's own global bin). `directory` is the PATH
  * entry the clean room keeps, so the CLI there finds the same pnpm.
+ * `cliRoot` is the CLI package being tested: the unpacked release tarball
+ * with --candidates (the release job does not build the checkout), else the
+ * built checkout.
  */
-async function resolvePnpm() {
-  const {locatePnpm} = await import(pathToFileURL(join(repositoryRoot, "packages", "cli", "dist", "src",
-    "pnpm-command.js")).href);
+async function resolvePnpm(cliRoot) {
+  const {locatePnpm} = await import(pathToFileURL(join(cliRoot, "dist", "src", "pnpm-command.js")).href);
   let found = await locatePnpm();
   if (found.directory === undefined)
     found = found.command.length === 1 ? {...found, directory: dirname(found.command[0])} : await locatePnpm({launcher: ""});
@@ -635,7 +637,8 @@ async function main() {
     const corepackHome = process.env.COREPACK_HOME ?? (process.platform === "win32"
       ? join(process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"), "node", "corepack")
       : join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "node", "corepack"));
-    if (usePnpm) await resolvePnpm();
+    if (usePnpm) await resolvePnpm(candidates.find(({manifest}) => manifest.name === "@prisx/prismatix-cli").root ??
+      join(repositoryRoot, "packages", "cli"));
     if (usePnpm) log(`pnpm ${await warmPnpm(temporaryRoot, corepackHome)} ready`, pnpmInvocation().directory);
     const toolEnvironment = cleanToolEnvironment(undefined, {HOME: home, USERPROFILE: home,
       APPDATA: join(home, "AppData", "Roaming"), LOCALAPPDATA: join(home, "AppData", "Local"),
