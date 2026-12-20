@@ -325,7 +325,7 @@ test("create --empty starts without the sample character, backgrounds or story",
     assert.doesNotMatch(await readFile(join(root, "README.md"), "utf8"), /two characters are AI-generated/u);
     // An empty project still opens with the PrismatiX startup screen.
     assert.deepEqual((await readdir(join(root, "Content/UI/PrismatiX"))).sort(),
-      ["NOTICE.md", "PrismatiXEngine_Logo.png", "logo.wav"]);
+      ["NOTICE.md", "PrismatiXEngine_Logo.png", "logo.wav", "x-stroke-1.png", "x-stroke-2.png"]);
     await assert.rejects(stat(join(root, "Characters")));
     assert.doesNotMatch(await readFile(join(root, "Content/UI/Title.tsx"), "utf8"), /Assets\//u);
     const story = await readFile(join(root, "Story/main.pxstory"), "utf8");
@@ -2679,11 +2679,12 @@ test("distribution.transcode stores smaller media under the same paths and cache
     assert.deepEqual(call!.images, {lossless: false, quality: 80, effort: 4});
     assert.deepEqual(call!.audio, {codec: "opus", bitrate: 48000});
     // The starter's PrismatiX splash logo and chime are encoded with the rest.
-    const logo = ["Content/UI/PrismatiX/PrismatiXEngine_Logo.png"];
+    const logo = ["Content/UI/PrismatiX/PrismatiXEngine_Logo.png", "Content/UI/PrismatiX/x-stroke-1.png",
+      "Content/UI/PrismatiX/x-stroke-2.png"];
     assert.deepEqual(call!.jobs.map((path) => path.slice(root.length + 1)).sort(), [
       "Assets/Characters/koharu/normal.png", "Assets/Characters/shirone/normal.png",
       "Assets/extra/broken.png", "Assets/extra/grow.png", "Assets/theme.ogg", ...logo,
-      "Content/UI/PrismatiX/logo.wav"]);
+      "Content/UI/PrismatiX/logo.wav"].sort());
     const stored = await readFile(join(artifact, "Assets", "Characters", "shirone", "normal.png"));
     assert.deepEqual(stored, Buffer.concat([Buffer.from("WEBP"), original.subarray(0, 8)]),
       "the logical path keeps its name and holds the smaller encoding");
@@ -2694,10 +2695,10 @@ test("distribution.transcode stores smaller media under the same paths and cache
     const summary = first.stderr.split("\n").map((line) => {
       try { return JSON.parse(line) as Record<string, unknown>; } catch { return {}; }
     }).find((event) => event.code === "PXCLI1230");
-    assert.deepEqual(summary?.images, {files: 5, inputBytes: original.length +
-      (await stat(join(root, "Assets", "Characters", "koharu", "normal.png"))).size + 5 + 4096 +
-      (await stat(join(root, logo[0]!))).size,
-    outputBytes: 12 * 3 + 5 + 4096});
+    const logoBytes = (await Promise.all(logo.map((path) => stat(join(root, path))))).reduce((sum, file) => sum + file.size, 0);
+    assert.deepEqual(summary?.images, {files: 7, inputBytes: original.length +
+      (await stat(join(root, "Assets", "Characters", "koharu", "normal.png"))).size + 5 + 4096 + logoBytes,
+    outputBytes: 12 * 5 + 5 + 4096});
 
     // Unchanged media comes from the cache, and the artifact is kept as is;
     // only the failed file is tried again.

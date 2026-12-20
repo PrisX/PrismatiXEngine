@@ -11,7 +11,7 @@
     },
     {
       "path": "ASSET_PROVENANCE.md",
-      "sha256": "03cbc255118454d50be5f7ddeee8ffe8d3186ec6d9946e0486344c49e473e423",
+      "sha256": "f173abdeddd924ee8db0641efc35c399680c878a037177126e53415469461e4a",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -87,7 +87,7 @@
     },
     {
       "path": "Content/UI/PrismatiX/NOTICE.md",
-      "sha256": "5b863f6c4cb4d2f62a8dc4ccddb204ec51eaca4bf5b8219c6fad9cda6f11f629",
+      "sha256": "0da13c7e8285ca93ace7bf1b72b28ddd370a77ee10e49a0d192fd40b6463a118",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },
@@ -106,6 +106,18 @@
       "copyOf": "Resources/Branding/logo.wav"
     },
     {
+      "path": "Content/UI/PrismatiX/x-stroke-1.png",
+      "sha256": "847f09ff85644e5177f3f7064edef7c7d70d44e3f3150df06b4191066df86951",
+      "origin": "Generated from Content/UI/PrismatiX/PrismatiXEngine_Logo.png by the engine's scripts/generate-splash-strokes.mjs (the logo's X cut by stroke)",
+      "license": "project-branding-restricted"
+    },
+    {
+      "path": "Content/UI/PrismatiX/x-stroke-2.png",
+      "sha256": "d725e407101f88da0d93789ef279edc9917ec3abadfae1c07c1b012aac30f22f",
+      "origin": "Generated from Content/UI/PrismatiX/PrismatiXEngine_Logo.png by the engine's scripts/generate-splash-strokes.mjs (the logo's X cut by stroke)",
+      "license": "project-branding-restricted"
+    },
+    {
       "path": "Content/UI/Save.tsx",
       "sha256": "84c2ab6012847d9844d9336ed5b08b60f4cce71e31bf0d7c02a8a108645c2347",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
@@ -119,7 +131,7 @@
     },
     {
       "path": "Content/UI/Splash.tsx",
-      "sha256": "7d725cfed4a59f5371472b0a6fba746a1c973611060748202d8845865c64fed2",
+      "sha256": "a0d5b15d3a7a2fb66025facbcbb276cf97bddb79cbb9749cf8dce72b82c6d548",
       "origin": "Written by `prismatix create --template adv --empty` (packages/cli/templates/minimal) and PrismatiX Studio's new-project step; see scripts/refresh-starter-sample.mjs",
       "license": "MIT"
     },

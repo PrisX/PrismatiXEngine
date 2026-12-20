@@ -15,6 +15,9 @@
 
 export const splashRoute = "splash";
 export const splashSource = "Content/UI/Splash.tsx";
+/** The logo's X cut by stroke, first and second (scripts/generate-splash-strokes.mjs). */
+export const splashStrokes = ["Content/UI/PrismatiX/x-stroke-1.png", "Content/UI/PrismatiX/x-stroke-2.png"] as const;
+
 export const splashLogo = {
   path: "Content/UI/PrismatiX/PrismatiXEngine_Logo.png",
   size: [1024, 320] as const,
@@ -84,19 +87,9 @@ function layout(width: number, height: number) {
   const s = w / splashLogo.size[0];
   const at = (px: number, py: number) => [n(x + px * s), n(y + py * s)] as const;
   const centre = xMark.x + xMark.cross[0];
-  const [cx, cy] = xMark.cross;
-  const quarters = ([
-    // The first stroke: its top end, then its bottom end; the second stroke likewise.
-    ["TopLeft", splashCues.firstStrike, [0, 0, cx, cy]],
-    ["BottomRight", splashCues.firstStrike, [cx, cy, xMark.w - cx, xMark.h - cy]],
-    ["TopRight", splashCues.secondStrike, [cx, 0, xMark.w - cx, cy]],
-    ["BottomLeft", splashCues.secondStrike, [0, cy, cx, xMark.h - cy]],
-  ] as const).map(([name, delay, [qx, qy, qw, qh]]) => ({name, delay, position: at(xMark.x + qx, xMark.y + qy),
-    size: [n(qw * s), n(qh * s)], x: [n(-qx * s), n(-qy * s)]}));
   return {s, logo: {position: [x, y] as const, size: [w, h] as const},
     xMark: {position: at(xMark.x, xMark.y), size: [n(xMark.w * s), n(xMark.h * s)],
       region: [xMark.x, xMark.y, xMark.w, xMark.h]},
-    quarters,
     letters: letterColumns.map(([left, right], index) => {
       const top = index === letterColumns.length - 1 ? 131 : 124;
       const columns = right - left + 1;
@@ -116,9 +109,6 @@ export function splashTsx(width: number, height: number): string {
   const at = layout(width, height);
   const c = splashCues;
   const strokesEnd = c.secondStrike + c.stroke;
-  const quarters = at.quarters.map((quarter) =>
-    `  {name: "${quarter.name}", position: ${pair(quarter.position)}, size: ${pair(quarter.size)}, ` +
-    `x: ${pair(quarter.x)}, delay: ${quarter.delay}},`).join("\n");
   const letters = at.letters.map((letter) =>
     `  {region: ${pair(letter.region)}, position: ${pair(letter.position)}, size: ${pair(letter.size)}, ` +
     `from: ${letter.from}, appear: ${letter.appear}},`).join("\n");
@@ -130,21 +120,26 @@ export function splashTsx(width: number, height: number): string {
 // place; then the logo, still, until the letters and the star fade, then
 // the X. Pure black, and nothing but the logo's own parts.
 //
-// Every part is the logo image itself (a region of it), and once they have
-// settled the whole image takes over, so the settled frame is the logo,
-// pixel for pixel. player.splashes plays animate, holds, then plays exit;
-// with reduced motion it shows the screen as written: the logo alone, still
-// (what only animates is written unseen, opacity 0).
+// Every part is the logo's own pixels (a region of the image, or its X cut
+// by stroke), and once they have settled the whole image takes over, so the
+// settled frame is the logo, pixel for pixel. player.splashes plays
+// animate, holds, then plays exit; with reduced motion it shows the screen
+// as written: the logo alone, still (what only animates is written unseen,
+// opacity 0).
 // See docs/ui-reference.md, "How the logo splash is made".
 const logo = "${splashLogo.path}";
 const x = {region: ${pair(at.xMark.region)}, position: ${pair(at.xMark.position)}, size: ${pair(at.xMark.size)}} as const;
 
-// The X in four quarters, split where its strokes cross. Each stroke is one
-// pen stroke from its top end to its bottom end: on its strike a black cover
-// slides down the X's full height, so the quarter above the crossing is
-// uncovered first, then the one below; each quarter clips its own cover.
-const quarters = [
-${quarters}
+// The X's two strokes, each an image of the logo's X cut by stroke
+// (scripts/generate-splash-strokes.mjs: a pixel goes to the stroke whose
+// centre line is nearer, the crossing to the first). Each is one pen stroke
+// from its top end to its bottom end: on its strike a black cover slides
+// down the X's full height. The second is drawn first, under the first: its
+// cover, still over the whole X while the first stroke is drawn, then paints
+// only on itself (the first's cover is always below the second's).
+const strokes = [
+  {name: "Second", path: "${splashStrokes[1]}", delay: ${c.secondStrike}},
+  {name: "First", path: "${splashStrokes[0]}", delay: ${c.firstStrike}},
 ] as const;
 // Each letter: its region of the logo, where it is drawn, how far toward
 // the X it starts, and when it appears (nearest the X first).
@@ -162,13 +157,13 @@ export default (
         exit={tween({opacity: 1}, {opacity: 1}, {duration: 16})}>
         {/* The X drawn stroke by stroke, then whole. */}
         <Group name="Strokes" fill animate={tween({opacity: 1}, {opacity: 0}, {delay: ${strokesEnd}, duration: 16, ease: "step"})}>
-          {quarters.map((quarter) =>
-            <Group name={\`Quarter\${quarter.name}\`} position={quarter.position} size={quarter.size} clipContent>
-              <Image name="XQuarter" path={logo} region={x.region} scaleMode="Stretch" opacity={0}
-                position={quarter.x} size={x.size} animate={tween({opacity: 1}, {opacity: 1}, {duration: 16})} />
-              <ColorRect name="Cover" position={quarter.x} size={x.size} color="#000000FF" style={{opacity: 0}}
+          {strokes.map((stroke) =>
+            <Group name={\`Stroke\${stroke.name}\`} position={x.position} size={x.size} clipContent>
+              <Image name="XStroke" path={stroke.path} scaleMode="Stretch" opacity={0}
+                size={x.size} animate={tween({opacity: 1}, {opacity: 1}, {duration: 16})} />
+              <ColorRect name="Cover" size={x.size} color="#000000FF" style={{opacity: 0}}
                 animate={tween({opacity: 1, offset: [0, 0]}, {opacity: 1, offset: [0, x.size[1]]},
-                  {delay: quarter.delay, duration: ${c.stroke}, ease: "easeOutCubic"})} />
+                  {delay: stroke.delay, duration: ${c.stroke}, ease: "easeOutCubic"})} />
             </Group>)}
         </Group>
         <Image name="X" path={logo} region={x.region} scaleMode="Stretch" opacity={0} position={x.position} size={x.size}

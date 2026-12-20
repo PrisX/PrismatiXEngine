@@ -35,6 +35,9 @@ repository's `Resources/Branding` (SHA-256
 `4502d5660798694cc99e6306ed2625aa0f4ceca651a38f163a091236dbde0214`).
 `Content/UI/PrismatiX/NOTICE.md` (kept by `create --empty`) says how it may be
 used.
+`Content/UI/PrismatiX/x-stroke-1.png` and `x-stroke-2.png` are the logo's X
+cut into its two strokes for the startup screen, generated from the logo by
+the engine's `scripts/generate-splash-strokes.mjs`.
 
 `Content/UI/PrismatiX/logo.wav`, the chime the startup screen plays with the
 logo, is the repository's `Resources/Branding/logo.wav` (SHA-256

@@ -6,24 +6,26 @@ import {ColorRect, Group, Image, Scene, tween} from "@prisx/prismatix-authoring-
 // place; then the logo, still, until the letters and the star fade, then
 // the X. Pure black, and nothing but the logo's own parts.
 //
-// Every part is the logo image itself (a region of it), and once they have
-// settled the whole image takes over, so the settled frame is the logo,
-// pixel for pixel. player.splashes plays animate, holds, then plays exit;
-// with reduced motion it shows the screen as written: the logo alone, still
-// (what only animates is written unseen, opacity 0).
+// Every part is the logo's own pixels (a region of the image, or its X cut
+// by stroke), and once they have settled the whole image takes over, so the
+// settled frame is the logo, pixel for pixel. player.splashes plays
+// animate, holds, then plays exit; with reduced motion it shows the screen
+// as written: the logo alone, still (what only animates is written unseen,
+// opacity 0).
 // See docs/ui-reference.md, "How the logo splash is made".
 const logo = "Content/UI/PrismatiX/PrismatiXEngine_Logo.png";
 const x = {region: [450, 48, 155, 222], position: [898, 428], size: [155, 222]} as const;
 
-// The X in four quarters, split where its strokes cross. Each stroke is one
-// pen stroke from its top end to its bottom end: on its strike a black cover
-// slides down the X's full height, so the quarter above the crossing is
-// uncovered first, then the one below; each quarter clips its own cover.
-const quarters = [
-  {name: "TopLeft", position: [898, 428], size: [77.5, 100], x: [0, 0], delay: 500},
-  {name: "BottomRight", position: [975.5, 528], size: [77.5, 122], x: [-77.5, -100], delay: 500},
-  {name: "TopRight", position: [975.5, 428], size: [77.5, 100], x: [-77.5, 0], delay: 620},
-  {name: "BottomLeft", position: [898, 528], size: [77.5, 122], x: [0, -100], delay: 620},
+// The X's two strokes, each an image of the logo's X cut by stroke
+// (scripts/generate-splash-strokes.mjs: a pixel goes to the stroke whose
+// centre line is nearer, the crossing to the first). Each is one pen stroke
+// from its top end to its bottom end: on its strike a black cover slides
+// down the X's full height. The second is drawn first, under the first: its
+// cover, still over the whole X while the first stroke is drawn, then paints
+// only on itself (the first's cover is always below the second's).
+const strokes = [
+  {name: "Second", path: "Content/UI/PrismatiX/x-stroke-2.png", delay: 620},
+  {name: "First", path: "Content/UI/PrismatiX/x-stroke-1.png", delay: 500},
 ] as const;
 // Each letter: its region of the logo, where it is drawn, how far toward
 // the X it starts, and when it appears (nearest the X first).
@@ -54,13 +56,13 @@ export default (
         exit={tween({opacity: 1}, {opacity: 1}, {duration: 16})}>
         {/* The X drawn stroke by stroke, then whole. */}
         <Group name="Strokes" fill animate={tween({opacity: 1}, {opacity: 0}, {delay: 770, duration: 16, ease: "step"})}>
-          {quarters.map((quarter) =>
-            <Group name={`Quarter${quarter.name}`} position={quarter.position} size={quarter.size} clipContent>
-              <Image name="XQuarter" path={logo} region={x.region} scaleMode="Stretch" opacity={0}
-                position={quarter.x} size={x.size} animate={tween({opacity: 1}, {opacity: 1}, {duration: 16})} />
-              <ColorRect name="Cover" position={quarter.x} size={x.size} color="#000000FF" style={{opacity: 0}}
+          {strokes.map((stroke) =>
+            <Group name={`Stroke${stroke.name}`} position={x.position} size={x.size} clipContent>
+              <Image name="XStroke" path={stroke.path} scaleMode="Stretch" opacity={0}
+                size={x.size} animate={tween({opacity: 1}, {opacity: 1}, {duration: 16})} />
+              <ColorRect name="Cover" size={x.size} color="#000000FF" style={{opacity: 0}}
                 animate={tween({opacity: 1, offset: [0, 0]}, {opacity: 1, offset: [0, x.size[1]]},
-                  {delay: quarter.delay, duration: 150, ease: "easeOutCubic"})} />
+                  {delay: stroke.delay, duration: 150, ease: "easeOutCubic"})} />
             </Group>)}
         </Group>
         <Image name="X" path={logo} region={x.region} scaleMode="Stretch" opacity={0} position={x.position} size={x.size}

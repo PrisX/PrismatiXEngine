@@ -302,14 +302,16 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - The startup screen new projects start with (and the Starter's) is the
   logo drawn in time with the startup chime it now plays, on pure black
   with nothing but the logo's own parts: the X in two pen strokes on the
-  chime's two strikes (each quarter of the X clips a black cover sliding
-  down), the letters appearing nearest the X first and drifting out to
-  their places, the star turning into place, the logo still, then the
-  letters and the star fading before the X. It runs 3.7 seconds
-  (`minimumDuration`), built only from the typed UI animation API and image
-  regions (docs/ui-reference.md, "How the logo splash is made"); the cue
-  times are tested against the sound's measured strikes, and the settled
-  frame is the logo image pixel for pixel, as is the reduced-motion frame.
+  chime's two strikes (each stroke an image of the logo's X cut by stroke
+  by `scripts/generate-splash-strokes.mjs`, so the first is whole across
+  the crossing, with a black cover sliding down it), the letters appearing
+  nearest the X first and drifting out to their places, the star turning
+  into place, the logo still, then the letters and the star fading before
+  the X. It runs 3.7 seconds (`minimumDuration`), built only from the typed
+  UI animation API and the logo's own pixels (docs/ui-reference.md, "How
+  the logo splash is made"); the cue times are tested against the sound's
+  measured strikes, and the settled frame is the logo image pixel for
+  pixel, as is the reduced-motion frame.
 - UI tweens take `easeOutCubic`, `easeOutQuint` and `easeOutExpo` besides
   the quadratic `easeIn`, `easeOut` and `easeInOut`, `linear` and `step`
   (`ui.schema.json`, the TSX `tween`/preset `ease`, the Player and both

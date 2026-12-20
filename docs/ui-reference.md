@@ -940,8 +940,8 @@ worked example (`packages/cli/src/splash.ts` writes it for each resolution):
 | Time | What happens | How |
 | --- | --- | --- |
 | 0–0.5 s | Black | |
-| 0.5 s | First strike of the chime (`"audioDelay": 0.5`): the first stroke of the X, top left to bottom right, in one pen stroke over 150 ms | the X in four quarters split at the crossing, each a `clipContent` group; a black cover slides down the X's full height (`offset`, `easeOutCubic`), so the quarter above the crossing is uncovered first, then the one below |
-| 0.62 s | Second strike, 120 ms in: the second stroke, top right to bottom left | the same, on the other two quarters |
+| 0.5 s | First strike of the chime (`"audioDelay": 0.5`): the first stroke of the X, top left to bottom right, in one pen stroke over 150 ms | the X in its two strokes, two images of the logo's X cut by stroke (`x-stroke-1.png`, `x-stroke-2.png`, made by `scripts/generate-splash-strokes.mjs`: a pixel goes to the stroke whose centre line is nearer, the crossing to the first, so the first is whole across it), each in a `clipContent` group; a black cover slides down the X's full height (`offset`, `easeOutCubic`). The second stroke is drawn under the first, so its cover, still whole while the first is drawn, never hides the first |
+| 0.62 s | Second strike, 120 ms in: the second stroke, top right to bottom left | the same, on the second stroke's image; the two images together are the logo's X pixel for pixel |
 | 0.78–1.9 s | The letters appear, nearest the X first, and drift out to their places from 7% closer to it | each letter is a `region` of the logo image: `offset` with `easeOutExpo` over 1100 ms, `opacity` with `easeOutCubic` over 520 ms, delayed 0.55 ms per pixel from the X |
 | 1.8–2.2 s | The star turns into place | its region's `opacity` over 160 ms; `rotation` −45° to 0 and `scale` 0.55 to 1 with `easeOutQuint` over 420 ms about its centre |
 | 2.25 s | The parts give way to the logo image itself | a one-frame `step` swap; the parts draw the same pixels |
@@ -957,7 +957,9 @@ the screen appears, as `delay` does).
 What only animates is written unseen (`opacity={0}`), so under reduced
 motion the Player shows the screen as written: the logo alone, still, while
 the chime plays; that frame and the settled frame are the same pixels. The
-logo artwork is never changed: its parts are regions of the same image. On
+logo artwork is never changed: its parts are regions of the same image, or
+its X cut by stroke (`node scripts/generate-splash-strokes.mjs --check`,
+part of `samples:check`, fails if the stroke images are not). On
 the Web Player the game starts from the page's Play button, which unlocks
 the sound, so the chime plays once and on time. `prismatix create` lays the
 screen out for the project's resolution, centred, at the logo's own
