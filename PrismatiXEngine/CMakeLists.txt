@@ -1390,6 +1390,17 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                     --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
         set_tests_properties(PrismatiX.Player.ChapterCardJourney PROPERTIES
             LABELS "native;e2e;player;ui" TIMEOUT 300 PROCESSORS 2)
+        # [bg] and [bgm] re-expressed on the public facade alone leave the
+        # game the built-ins leave: state and screen, saved, loaded and rolled
+        # back (scripts/test-facade-builtins-journey.mjs).
+        add_test(NAME PrismatiX.Player.FacadeBuiltinsJourney
+            COMMAND "${PRISMATIX_NODE_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/test-facade-builtins-journey.mjs"
+                    --cli "${CMAKE_CURRENT_SOURCE_DIR}/../packages/cli/dist/src/cli.js"
+                    --packager $<TARGET_FILE:PrismatiXPackager>
+                    --player-qa $<TARGET_FILE:PrismatiXPlayerQA>)
+        set_tests_properties(PrismatiX.Player.FacadeBuiltinsJourney PROPERTIES
+            LABELS "native;e2e;player;extensions" TIMEOUT 300 PROCESSORS 2)
         # packages/cli's overlay tests with this build's Packager and Player:
         # a signed overlay built straight from an artifact against a packed
         # distribution in the platform's default layout, then a chained one.

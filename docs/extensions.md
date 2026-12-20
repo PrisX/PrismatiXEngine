@@ -48,10 +48,13 @@ official packs (map select, TIPS, phone messages, Live2D) are ordinary
 extensions too, built against the released packages in
 [PrisX/prismatix-extensions](https://github.com/PrisX/prismatix-extensions).
 
-The engine's own commands and screens use the same calls an extension does:
-what the built-in Story commands can do, an extension can do through the
-public API (`@prisx/prismatix-runtime`). Where that is not yet true the gap
-is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-yet).
+The aim is that a built-in Story command takes no path an extension
+cannot take. It is not there yet: of the 72 built-in commands that do
+something (the other 16 are the Story's own control flow and
+declarations, which JavaScript has itself), 28 have a full equivalent on
+the public API (`@prisx/prismatix-runtime`), 28 a partial one and 16 none.
+[What an extension cannot do yet](#what-an-extension-cannot-do-yet) has the
+table, command by command.
 
 ## I want to...
 
@@ -294,8 +297,104 @@ else ctx.log.warn(answer.error || `HTTP ${answer.status}`);
 
 ## What an extension cannot do yet
 
-The built-in commands still do these through engine code the public API
-does not reach; each is planned to get a public equivalent:
+Each built-in Story command and what an extension uses to do the same:
+**facade** (those calls do it), **partial** (they do part; the last column
+is what they do not) or **gap** (nothing on the public API does it yet).
+Commands that are the Story's own control flow and declarations (`[if]`,
+`[while]`, `[for]`, `[macro]`, `[var]`, `[local]`, `[id]`, ...) are left
+out: JavaScript has its own. A test keeps the table true
+(`packages/authoring-sdk/test/builtin-parity.test.ts`): it fails when a
+built-in command or parameter appears that the table does not list, or the
+table names a call the API does not have. `[bg]` and `[bgm]` are also
+played both ways and compared, screen and state, saved, loaded and rolled
+back (ctest `PrismatiX.Player.FacadeBuiltinsJourney`).
 
-- reach the network on Android ([`ctx.net.fetch`](#the-network) works
-  everywhere else).
+| Built-in | Extension | Uses | What it cannot do yet |
+| --- | --- | --- | --- |
+| `[say]` | facade | `ctx.session.say` |  |
+| `[narrate]` | facade | `ctx.session.say` |  |
+| `[nvl]` | gap | — | switching the message window to NVL |
+| `[nvl.clear]` | gap | — | clearing the NVL page |
+| `[adv]` | gap | — | switching the message window back to ADV |
+| `[credits]` | partial | `ctx.ui.showModal`, `ctx.time.wait` | the stock staff roll: an extension brings its own screen |
+| `[endcredits]` | partial | `ctx.ui.closeModal` | the stock staff roll |
+| `[bg]` | partial | `ctx.stage.background`, `ctx.stage.backgroundWipe` | transitions other than a fade or a rule wipe (color, hold, reverse) and the background's framing (x, y, zoom, rotate, anchor, from-*) |
+| `[image]` | partial | `ctx.stage.layer`, `ctx.stage.animate` | the timed fade in (duration) and from-* starting values |
+| `[image.hide]` | partial | `ctx.stage.clearLayer` | the timed fade out (duration) |
+| `[show]` | partial | `ctx.stage.character`, `ctx.stage.transform` | an expression or position by name (the extension passes the image path and a slot), flip, and transitions other than a fade |
+| `[hide]` | partial | `ctx.stage.clearCharacter` | transitions other than a fade |
+| `[arrange]` | partial | `ctx.stage.moveCharacter` | arranging every character on stage at once |
+| `[direction]` | gap | — | the stage direction modes (focus, camera follow) |
+| `[move]` | partial | `ctx.stage.moveCharacter`, `ctx.stage.animate` | a position by name and waiting for the move |
+| `[face]` | partial | `ctx.stage.character` | changing a character's expression by name, with a transition |
+| `[act]` | partial | `ctx.stage.animate` | the act presets (preset) |
+| `[camera]` | partial | `ctx.stage.camera` | a timed camera move (duration, ease, wait) |
+| `[bgm]` | partial | `ctx.audio.playBGM`, `ctx.audio.play` | loop points (loop-start, loop-end) and a volume per track |
+| `[bgm.queue]` | gap | — | the music queue |
+| `[bgm.queue.clear]` | gap | — | the music queue |
+| `[bgm.next]` | gap | — | the music queue |
+| `[bgm.pause]` | partial | `ctx.audio.play`, `ctx.audio.from` | pausing music the Story's [bgm] started (only a track it played itself, by its handle) |
+| `[bgm.resume]` | partial | `ctx.audio.play`, `ctx.audio.from` | resuming music the Story's [bgm] started (only a track it played itself, by its handle) |
+| `[bgm.stop]` | facade | `ctx.audio.stopBGM` |  |
+| `[se]` | partial | `ctx.audio.playSE`, `ctx.audio.play` | a channel to stop by name (channel) |
+| `[se.stop]` | partial | `ctx.audio.from` | stopping sounds the Story's [se] started (only one it played itself, by its handle) |
+| `[voice]` | facade | `ctx.audio.playVoice` |  |
+| `[voice.stop]` | facade | `ctx.audio.stopVoice` |  |
+| `[ambience]` | partial | `ctx.audio.playAmbience` | loop points (loop-start, loop-end) and a volume per track |
+| `[ambience.stop]` | facade | `ctx.audio.stopAmbience` |  |
+| `[choice]` | partial | `ctx.ui.prompt`, `ctx.session.choices`, `ctx.session.selectChoice` | adding options to the Story's own choice menu (an extension asks on its own screen) |
+| `[choice.wait]` | partial | `ctx.session.observeChoices` | waiting on the Story's choice menu |
+| `[jump]` | facade | `ctx.session.jump` |  |
+| `[call]` | facade | `ctx.session.call` |  |
+| `[return]` | gap | — | returning from a call |
+| `[end]` | gap | — | ending the game |
+| `[list.add]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[list.remove]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[list.clear]` | facade | `ctx.variables.set` |  |
+| `[table.set]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[table.add]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[table.remove]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[table.clear]` | facade | `ctx.variables.set` |  |
+| `[chapter]` | gap | — | setting the chapter title |
+| `[wait]` | facade | `ctx.time.wait` |  |
+| `[transition]` | partial | `ctx.effects.play`, `ctx.stage.backgroundWipe` | a whole-screen transition between two Stage states |
+| `[transition.default]` | gap | — | the default transition |
+| `[shake]` | partial | `ctx.stage.shake` | a target, direction and count |
+| `[flash]` | partial | `ctx.stage.screenEffect` | a looping flash (loop) |
+| `[tone]` | facade | `ctx.stage.screenEffect`, `ctx.stage.clearScreenEffect` |  |
+| `[particles]` | facade | `ctx.stage.particles`, `ctx.stage.clearParticles` |  |
+| `[mask]` | partial | `ctx.stage.customEffect`, `ctx.stage.nodeEffect` | the stock mask kinds by name |
+| `[letterbox]` | partial | `ctx.renderer.upsert` | the stock bars: an extension draws its own |
+| `[curtain]` | partial | `ctx.renderer.upsert` | the stock curtain: an extension draws its own |
+| `[caption]` | partial | `ctx.ui.notify` | the stock caption's position and style (at, style) |
+| `[effect]` | facade | `ctx.effects.play` |  |
+| `[motion]` | facade | `ctx.animation.load`, `ctx.animation.play` |  |
+| `[motion.stop]` | facade | `ctx.animation.cancel` |  |
+| `[timeline]` | facade | `ctx.animation.load`, `ctx.animation.play` |  |
+| `[video]` | facade | `ctx.video.play` |  |
+| `[set]` | facade | `ctx.variables.set` |  |
+| `[add]` | facade | `ctx.variables.get`, `ctx.variables.set` |  |
+| `[input]` | facade | `ctx.ui.prompt` |  |
+| `[notice]` | facade | `ctx.ui.notify` |  |
+| `[hud]` | gap | — | hiding and showing the HUD |
+| `[ui]` | facade | `ctx.ui.push`, `ctx.ui.replace`, `ctx.ui.back`, `ctx.ui.showModal`, `ctx.ui.closeModal` |  |
+| `[auto]` | gap | — | turning auto mode on or off, or locking it |
+| `[skip.stop]` | gap | — | stopping skip |
+| `[skip.disable]` | gap | — | disabling skip |
+| `[skip.enable]` | gap | — | enabling skip |
+| `[unlock]` | partial | `ctx.progress.unlockCG`, `ctx.progress.unlockScene` | unlocking a music room track |
+
+Beyond the commands:
+
+- The network on Android: [`ctx.net.fetch`](#the-network) answers with an
+  error there. It is also only for an async Story command or Action
+  handler (not a line listener or a line filter), and its answer is text:
+  a binary response (a synthesized voice) has to come as base64.
+- A command or Action handler replayed after a load or rollback must make
+  the same engine calls, in the same order, as when it first ran: the
+  journal answers them one by one, and a different call ends the replay
+  ("engine operation journal diverged", `PXJS7515`). Branch on what the
+  calls return, not on whether this is a replay.
+- `ctx.session.say` inside an awaited `boundary` command can fail with
+  `PXVM7602` ("Story is not running or waiting on the command"); found by
+  an outside test game, not yet fixed.

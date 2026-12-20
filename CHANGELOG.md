@@ -274,6 +274,18 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.
+- docs/extensions.md says honestly how far extensions reach: a table of
+  every built-in Story command and what an extension uses to do the same
+  (28 fully, 28 in part, 16 not yet; the rest are the Story's own control
+  flow), kept true by a test that fails when a built-in command or
+  parameter appears without a row or a row names a call the public API
+  lacks. `[bg]` and `[bgm]` re-expressed on the public facade alone are
+  played against the built-ins and leave the same game, saved, loaded and
+  rolled back (ctest `PrismatiX.Player.FacadeBuiltinsJourney`). The gaps an
+  outside test game found are listed with them.
+- The HUD's music title names the track the music bus plays, so music an
+  extension plays with `ctx.audio.playBGM` is announced like the Story's
+  `[bgm]` (it used to show only the Story's).
 - Extension manifests give a `uiData` path's description, and a data file
   field's label and description, in each editor language (`descriptions`
   on a `uiData` path; `labels` and `descriptions` beside `title` and

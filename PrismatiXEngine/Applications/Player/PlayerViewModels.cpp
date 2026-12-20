@@ -242,7 +242,10 @@ ui::DialoguePresentation PlayerApp::DialogueUI() const {
         }
     }
     view.chapterTitle = m_session->VM().Chapter();
-    const std::string currentBgm=m_session->VM().CurrentBgm();
+    // What the music bus plays, as the music room counts it: the Story's
+    // [bgm] and an extension's ctx.audio.playBGM both name the track.
+    const std::string& playingBgm=m_runtime.Audio().CurrentMusicPath();
+    const std::string currentBgm=playingBgm.empty() ? m_session->VM().CurrentBgm() : playingBgm;
     if(!currentBgm.empty()){
         const std::string key="bgm."+px::PathStemUtf8(currentBgm);
         if(const auto translated=m_langTable.find(key);translated!=m_langTable.end())
