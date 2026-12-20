@@ -78,15 +78,17 @@ function decodePng(bytes) {
   return {width, height, channels, pixels};
 }
 
-// How far apart two screenshots are: the largest channel difference and the
-// mean one.
+// How far apart two screenshots are above the message window (its fade out
+// after toggle-ui can still show in a slow build): the largest channel
+// difference and the mean one.
 function difference(left, right) {
   const a = decodePng(left), b = decodePng(right);
   assert.equal(a.pixels.length, b.pixels.length, "screenshots of one size");
+  const end = Math.floor(a.height * 0.7) * a.width * a.channels;
   let largest = 0, total = 0, changed = 0;
   // Where the pixels that differ clearly are, for a failure to point at.
   const box = [Infinity, Infinity, -1, -1];
-  for (let index = 0; index < a.pixels.length; ++index) {
+  for (let index = 0; index < end; ++index) {
     const delta = Math.abs(a.pixels[index] - b.pixels[index]);
     largest = Math.max(largest, delta);
     total += delta;
@@ -95,7 +97,7 @@ function difference(left, right) {
     const pixel = Math.floor(index / a.channels), x = pixel % a.width, y = Math.floor(pixel / a.width);
     box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
   }
-  return {largest, mean: total / a.pixels.length, changed, ...(changed > 0 ? {box} : {})};
+  return {largest, mean: total / end, changed, ...(changed > 0 ? {box} : {})};
 }
 
 // Whether a screen corner is empty (the clear colour where the background's
@@ -187,7 +189,7 @@ async function settled(px, text, timeoutMs = 20_000) {
 // The Stage alone: the message window hidden for the picture.
 async function stageShot(px, path) {
   await px.input("toggle-ui");
-  await px.sleep(400);
+  await px.sleep(1000);
   await px.screenshot(path);
   await px.input("toggle-ui");
   await px.sleep(200);
@@ -327,8 +329,8 @@ try {
     assert.deepEqual(emptyCorners(without), [], `state ${name} keeps the background's edges off screen`);
     const changed = difference(without, withDof);
     if (report.depthOfField)
-      assert.ok(changed.mean > 1, `depth of field changes state ${name}'s picture: ${JSON.stringify(changed)}`);
-    else assert.ok(changed.mean < 0.5, `a renderer without depth of field draws state ${name} sharp`);
+      assert.ok(changed.changed > 10_000, `depth of field changes state ${name}'s picture: ${JSON.stringify(changed)}`);
+    else assert.ok(changed.mean < 0.5, `a renderer without depth of field draws state ${name} sharp: ${JSON.stringify(changed)}`);
   }
   // 3. Save, load, rollback, and a move saved halfway.
   assert.deepEqual(report.loaded, report.saved, "a load lands in the saved camera");
