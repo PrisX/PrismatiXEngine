@@ -380,6 +380,35 @@ test("a declared data file is reported missing, and extension data --init writes
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
+test("a picture a data file names ships when its schema field has resourceFilter; otherwise the build warns", async () => {
+  const root = await project();
+  try {
+    await createExtension(root, "talk", {commands: ["greet"]});
+    const manifestPath = join(root, "Content/Extensions/talk/talk.pxextension");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    await writeFile(manifestPath, JSON.stringify({...manifest, data: [{path: "Content/Talk/talk.json",
+      schema: {type: "object", properties: {people: {type: "array", items: {type: "object", properties: {
+        name: {type: "string"}, portrait: {type: "string", resourceFilter: "image/*"}}}}, banner: {type: "string"}}},
+      default: {people: []}}]}, null, 2));
+    await write(join(root, "Assets/People/aoi.png"), "png");
+    await write(join(root, "Assets/People/banner.png"), "png");
+    await write(join(root, "Content/Talk/talk.json"), JSON.stringify({people: [{name: "Aoi", portrait: "Assets/People/aoi.png"}],
+      banner: "Assets/People/banner.png"}));
+    const validated = records(run(["validate", root]).stderr);
+    const warned = validated.filter((item) => item.code === "PXBUILD1148");
+    assert.deepEqual(warned.map((item) => String(item.message)),
+      ["Content/Talk/talk.json names Assets/People/banner.png (/banner), which does not ship with the game"], JSON.stringify(validated));
+    const artifact = join(root, "out-artifact");
+    assert.equal(run(["build", root, "--artifact-only", "--output", artifact]).status, 0);
+    assert.ok(existsSync(join(artifact, "Assets/People/aoi.png")), "the marked picture ships");
+    assert.ok(!existsSync(join(artifact, "Assets/People/banner.png")), "the unmarked one does not");
+    // A resourceFilter that is not a media kind or a file-name glob is refused.
+    await writeFile(manifestPath, JSON.stringify({...manifest, data: [{path: "Content/Talk/talk.json",
+      schema: {type: "object", properties: {banner: {type: "string", resourceFilter: "pictures/"}}}, default: {}}]}, null, 2));
+    assert.ok(records(run(["validate", root]).stderr).some((item) => item.code === "PXSDKSEM1138"));
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("a build rewrites stale manifest types; a check only warns about them", async () => {
   const root = await project();
   try {

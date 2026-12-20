@@ -919,42 +919,6 @@ VM::Step VM::Execute(const Command& cmd, const Operands& ops) {
     return ExecuteExtension(cmd);
 }
 
-VM::Step VM::Delegate(const Command& cmd) {
-    // The hook may replace the running program (a host restarting the Story
-    // from a command); keep the one `cmd` lives in until it returns.
-    const auto running = m_program;
-    if (m_commandHook && m_commandHook(cmd)) return Step::Next;
-    PX_LOG_WARN("VM: unhandled command '{}' (line {})", cmd.type, cmd.line);
-    return Step::Next;
-}
-
-VM::Step VM::ExecuteExtension(const Command& cmd) {
-    const CommandDescriptor* descriptor = nullptr;
-    if (m_registry->Generation() != m_extensionGeneration) {
-        m_extensionDescriptors.clear();
-        m_extensionGeneration = m_registry->Generation();
-    }
-    if (const auto found = m_extensionDescriptors.find(m_pc); found != m_extensionDescriptors.end()) {
-        descriptor = found->second;
-    } else {
-        descriptor = m_registry->Find(cmd.type);
-        m_extensionDescriptors.emplace(m_pc, descriptor);
-    }
-    if (!descriptor || !descriptor->executor) return Delegate(cmd);
-    const auto running = m_program;
-    CommandExecutionContext context = m_executionContext;
-    const CommandExecutionResult result = descriptor->executor(context, cmd);
-    if (result.state == CommandExecutionState::Suspended) {
-        m_state = VMState::WaitingExternal;
-    } else if (result.state == CommandExecutionState::Error) {
-        for (auto diagnostic : result.status.Diagnostics()) {
-            ApplyDiagnosticSource(diagnostic, cmd);
-            diag::Emit(std::move(diagnostic));
-        }
-    }
-    return Step::Next;
-}
-
 VM::Step VM::ExecuteCredits(const Operands& ops) {
     Stage::CreditsRoll roll;
     if (const Variant* items = ops.ValueOf(K::items); items && items->AsArray()) {

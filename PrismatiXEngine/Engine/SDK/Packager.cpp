@@ -469,7 +469,9 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
     std::error_code error;
     std::filesystem::create_directories(request.outputDir.parent_path(), error);
     if (error) {
-        return Fail(request, eventSink, "PXPKG1301", "The output parent directory could not be created", true);
+        return Fail(request, eventSink, "PXPKG1301", "The output parent directory could not be created: " +
+                    px::PathToUtf8(request.outputDir.parent_path()) + " (" + error.category().name() + " error " +
+                    std::to_string(error.value()) + ")", true);
     }
     const auto staging = UniqueSibling(request.outputDir, "staging", request.requestId);
     const auto backup = UniqueSibling(request.outputDir, "backup", request.requestId);
@@ -483,7 +485,12 @@ PackageRunResult RunPackager(const PackageRequest& request, const PackageEventSi
     ScopedDirectory backupCleanup{ backup };
     std::filesystem::create_directories(staging, error);
     if (error) {
-        return Fail(request, eventSink, "PXPKG1304", "The staging directory could not be created", true);
+        // The folder and the system's error number (its text is in the
+        // system's code page), so a refusal says which: 5 access denied,
+        // 206 a path too long, 183 a file in the way.
+        return Fail(request, eventSink, "PXPKG1304", "The staging directory could not be created: " +
+                    px::PathToUtf8(staging) + " (" + error.category().name() + " error " +
+                    std::to_string(error.value()) + ")", true);
     }
 
     PackageContentPlan contentPlan;

@@ -353,8 +353,7 @@ std::optional<ScriptHost::Impl::ReplayedContinuation> ScriptHost::Impl::ReplayTo
     if (result == StepResult::Yielded &&
         replayJournalCursor == journal.size()) return replayed;
     if (result == StepResult::Yielded)
-        Error(source,
-              "engine operation journal contains calls beyond the restored checkpoint");
+        Error(source, JournalDivergence(replayJournalCursor + 1, &journal[replayJournalCursor], {}, nullptr));
     JS_FreeValue(context, replayed.continuation);
     JS_FreeValue(context, replayed.resume);
     JS_FreeValue(context, replayed.reject);

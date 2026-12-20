@@ -2,13 +2,15 @@
 
 #include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/VN/Expression/Expression.h"
+#include "Engine/Support/Logger.h"
 #include "Engine/VN/Runtime/VariableStore.h"
 
 #include <string>
 #include <utility>
 
-// Story flow an extension command asks for: ctx.session.jump/call when the
-// command ends, and its result for `[command ... -> name]`.
+// Running an extension command (its native executor or the host's handler)
+// and the Story flow it asks for: ctx.session.jump/call when the command
+// ends, and its result for `[command ... -> name]`.
 
 namespace px::vn {
 
@@ -84,6 +86,49 @@ Status VM::AssignCommandResult(const Command& command, const Variant& value) {
     }
     Assign(assignment, command);
     return Status::Ok();
+}
+
+VM::Step VM::Delegate(const Command& cmd) {
+    // The hook may replace the running program (a host restarting the Story
+    // from a command); keep the one `cmd` lives in until it returns.
+    const auto running = m_program;
+    // A host-run command (an extension's JavaScript handler) may say a line
+    // before its first await, as ExecuteExtension's executor may.
+    m_inExtensionCommand = true;
+    const bool handled = m_commandHook && m_commandHook(cmd);
+    m_inExtensionCommand = false;
+    if (handled) return Step::Next;
+    PX_LOG_WARN("VM: unhandled command '{}' (line {})", cmd.type, cmd.line);
+    return Step::Next;
+}
+
+VM::Step VM::ExecuteExtension(const Command& cmd) {
+    const CommandDescriptor* descriptor = nullptr;
+    if (m_registry->Generation() != m_extensionGeneration) {
+        m_extensionDescriptors.clear();
+        m_extensionGeneration = m_registry->Generation();
+    }
+    if (const auto found = m_extensionDescriptors.find(m_pc); found != m_extensionDescriptors.end()) {
+        descriptor = found->second;
+    } else {
+        descriptor = m_registry->Find(cmd.type);
+        m_extensionDescriptors.emplace(m_pc, descriptor);
+    }
+    if (!descriptor || !descriptor->executor) return Delegate(cmd);
+    const auto running = m_program;
+    CommandExecutionContext context = m_executionContext;
+    m_inExtensionCommand = true;  // until its first await, the handler is this command (VM::PresentScriptSay)
+    const CommandExecutionResult result = descriptor->executor(context, cmd);
+    m_inExtensionCommand = false;
+    if (result.state == CommandExecutionState::Suspended) {
+        m_state = VMState::WaitingExternal;
+    } else if (result.state == CommandExecutionState::Error) {
+        for (auto diagnostic : result.status.Diagnostics()) {
+            ApplyDiagnosticSource(diagnostic, cmd);
+            diag::Emit(std::move(diagnostic));
+        }
+    }
+    return Step::Next;
 }
 
 }  // namespace px::vn

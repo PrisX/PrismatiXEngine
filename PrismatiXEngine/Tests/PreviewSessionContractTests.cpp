@@ -1001,6 +1001,41 @@ int main() {
                      "a program that does not build leaves the applied one in place");
     });
 
+    suite.Run("HudTranslatesChoiceReasonsAndTheMusicTitle", [&] {
+        RuntimeFixture fixture;
+        fixture.runtime.VM().SetTextFilter([](const std::string& id, const std::string& fallback) {
+            if (id == "locked.reason") return std::string("Pas encore");
+            if (id == "bgm.theme") return std::string("Le theme");
+            return fallback;
+        });
+        auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);
+        const std::string falseCondition = R"({"kind":"literal","value":false})";
+        const std::string story = Document(
+            "translated", 1,
+            Json::array({
+                Operation("music", "bgm", {{"asset", "theme.ogg"}}),
+                Operation("intro", "narration", {{"text", "Choose"}}),
+                Operation("locked", "choiceOption",
+                          {{"text", "Locked"}, {"target", "left"}, {"condition", falseCondition},
+                           {"else", "disabled"}, {"reason", "Not yet"}}),
+                Operation("open", "choiceOption", {{"text", "Open"}, {"target", "left"}}),
+                Operation("left-label", "label", {{"target", "left"}}),
+                Operation("left-line", "narration", {{"text", "Left"}}),
+            }));
+        suite.Require(preview->Apply({"translated", 1, story}).accepted, "Runtime IR applies");
+        for (int step = 0; step < 4 && fixture.runtime.VM().State() != px::vn::VMState::WaitingChoice; ++step) {
+            if (fixture.runtime.VM().State() == px::vn::VMState::WaitingClick) (void)preview->Advance();
+            else (void)preview->Play();
+        }
+        suite.Require(fixture.runtime.VM().State() == px::vn::VMState::WaitingChoice, "the choice is up");
+        const auto view = px::preview::DialogueView(fixture.runtime,
+                                                    px::preview::CurrentChoices(fixture.runtime), nullptr);
+        suite.Expect(view.choiceReasons.size() == 2 && view.choiceReasons.front() == "Pas encore",
+                     "a greyed-out option's reason shows in the locale (its <id>.reason string)");
+        suite.Expect(view.musicTitle == "Le theme", "the HUD's music title is the locale's bgm.<name>, as the Player's",
+                     view.musicTitle);
+    });
+
     suite.Run("TimedAndGreyedOutChoicesKeepTheBranchPath", [&] {
         RuntimeFixture fixture;
         auto preview = std::make_unique<px::preview::PreviewSession>(fixture.runtime);

@@ -1,7 +1,8 @@
 # Translation and voice
 
 A game is written in one language and translated line by line. Every Story
-line, choice option and UI string is a **unit** keyed by its line ID (the
+line, choice option, caption, notice, greyed-out option's reason, character
+name and UI string is a **unit** keyed by its line ID (the
 stable IDs `prismatix ids` keeps in the `.pxids.json` file beside each
 Story), so a translation follows its line when lines are added, moved or
 reworded around it. Translators never open a `.pxstory` file: they get a
@@ -32,7 +33,8 @@ prismatix l10n add ja
 ```
 
 This lists `ja` in `supportedLocales`, writes
-`Content/Localization/ja.json` (its `strings` hold the translations) and, if
+`Content/Localization/ja.json` (its `strings` hold the translations; its
+`fontChain` starts as the source language's) and, if
 the project has a `Story/story.pxindex`, plays each scene's Story in `ja`
 too. If Japanese needs other glyphs, run `prismatix add fonts` next.
 
@@ -132,6 +134,21 @@ merely moved keep their translations.
   the story index): their lines count as translated, and a translation in
   `strings` replaces one of their lines.
 
+## Captions, notices, reasons and names
+
+A `[caption]` and a `[notice]` are units keyed by their own line ID, like a
+line. The reason a greyed-out option gives (`- Open -> if … else disabled
+"Needs the key"`) is a unit keyed `<option's line ID>.reason`, in the
+option's menu. A character's name is a unit keyed `character.<alias>` (its
+first alias that is letters, digits, `.`, `_` or `-`), listed under its
+`.pxcharacter` file: its source is the name in the source language
+(`displayNames`, else `displayName`), and a name the file already gives a
+language (`displayNames.<locale>`) counts as translated. An imported name
+is stored in the locale document's `strings` and wins over the file's; the
+build writes it into that language's lines, so the message window, the
+backlog and saves show it. A speaker written out in a line
+(`[say speaker="…"]`) is the line's own text, not the character's name.
+
 ## UI strings
 
 Screens show the locale documents' `strings` (a TSX `textKey="menu.start"`
@@ -166,8 +183,8 @@ A screen that fits only so many characters says so in `prismatix.json`:
 "localization": {"maxCharacters": {"choice": 28, "menu.start": 10}}
 ```
 
-Keys are a unit kind (`dialogue`, `narration`, `choice`, `string`) or one
-unit's ID. The limit goes to the translator with the line, and import warns
+Keys are a unit kind (`dialogue`, `narration`, `choice`, `caption`,
+`notice`, `reason`, `name`, `string`) or one unit's ID. The limit goes to the translator with the line, and import warns
 when a translation shows more characters.
 
 ## Pseudo-localisation
@@ -176,13 +193,16 @@ when a translation shows more characters.
 prismatix build --pseudo-localize
 ```
 
-builds the game with every line, option and UI string accented, about 40%
+builds the game with every line, option, caption, notice, reason,
+character name and UI string accented, about 40%
 longer and bracketed (`［Ĥéľľó {name}······］`) in every language, tags and
 placeholders kept. The Player's stock screens (title, settings, save and
 load, HUD buttons) are pseudo-localised too, from the words they show in
 that language, unless the project's `ui.<key>` string replaces them. Text that overflows its box, or that the game does not
 translate (it stays plain), shows before a translator is paid. Use it with
-`--artifact-only` for an editor's Preview; never ship it.
+`--artifact-only` for an editor's Preview; never ship it. Packaging it
+(without `--artifact-only`) needs fonts with the accented Latin letters
+(`PXPKG1268` names the ones missing).
 
 ## Voice
 

@@ -427,12 +427,20 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   direction notes and the file to record (CSV, or a page to print); `voice
   check` reports missing, orphaned and duplicate recordings and ones that are
   silent, clip, start or end with long silence or differ in sample rate.
-- `prismatix build --pseudo-localize` shows every line, option and UI string
-  accented and about 40% longer in every language, to find overflow before
+- `prismatix build --pseudo-localize` shows every line, option, caption,
+  notice, reason, character name and UI string accented and about 40% longer in every language, to find overflow before
   translating.
 - Extensions declare their own UI text per language (`strings` in the
   manifest) and show it with `ctx.ui.text(key)`; games translate it with the
   rest.
+- Captions, notices, the reason a greyed-out option gives and character names
+  are translation units too (`l10n units`, `export`, `import`, `status`,
+  `build --pseudo-localize`; kinds `caption`, `notice`, `reason`, `name`):
+  a reason is keyed `<option's line ID>.reason` and the Player and both
+  Previews show its translation; a name is keyed `character.<alias>`, listed
+  under its `.pxcharacter` file, and the build writes the translated name into
+  that language's lines. `l10n add` gives the new language the source
+  language's `fontChain`: a locale without one drew no `[caption]`.
 - A project without a story index plays its Story in every supported
   language.
 
@@ -643,6 +651,18 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   Integer property takes a whole Number. A failing `ctx.session.say` names
   the condition it misses. Builds rewrite a stale `prismatix-extension.d.ts`
   instead of warning (`validate` still warns, `PXCLIEXT2003`).
+- `ctx.session.say` works before a command handler's first `await` right
+  after a choice, a timer or the previous command (it failed with
+  `PXVM7602` there, the Story still being in the wait it came from), and the
+  line survives save, load and rollback.
+- A replay that makes a different engine call than the handler first made
+  (`PXJS7515`) says which call (its number, the call replayed and the one
+  recorded, with arguments) and that a replayed handler must repeat its calls;
+  the message was cut at 256 bytes before it got there.
+- A data file's field naming a project file elsewhere (a picture under
+  `Assets/`) ships the files it names when its schema node has
+  `resourceFilter` (`"image/*"`); a path-shaped value in an unmarked field,
+  naming a file nothing else ships, is a warning (`PXBUILD1148`).
 - A load or rollback replays the saved extension handlers after the saved
   `ctx.state` is back, so they read the values the save kept (they read the
   state being left before), and puts it back again afterwards.
@@ -734,6 +754,15 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - The WASM Preview's `uiLocale` shows a UI string the language lacks (or
   leaves empty) in the project's source language, as the Player does, where
   it showed an empty label; `PXWASM-LOCALE-003` (info) counts them.
+- `prismatix test` with `--data-root` reads each journey's own part of the
+  Player log, so an earlier journey's script error no longer fails the
+  journeys after it.
+- The Previews' HUD music title follows the music bus as the Player's does
+  (an extension's `ctx.audio.playBGM` too), named by the language's
+  `bgm.<name>` string.
+- The Packager's "staging directory could not be created" (`PXPKG1304`) and
+  "output parent directory" (`PXPKG1301`) failures name the folder and the
+  system's error number.
 - `prismatix test`: a failed journey's result carries the end of what the
   Player wrote to stderr (`stderrTail`, also printed), so a crash or a
   sanitizer report is seen where the Player's own log stops (its last

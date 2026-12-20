@@ -243,6 +243,15 @@ records are with `optionsFrom`, and an editor offers them as a list:
   title, labels, description, descriptions}` (the pointer is to its node
   below `schema`); `dataFieldTexts(file)` in the authoring SDK gives the
   same fields.
+- A field naming a project file elsewhere (a picture under `Assets/`) has
+  `"resourceFilter": "image/*"` on its node in `schema` (media kinds or
+  file-name globs, as a resource parameter's; `PXSDKSEM1138` otherwise):
+  the build ships each file such a field names, followed through
+  `properties`, `items` and `additionalProperties`. A string shaped like a
+  project path (`folder/name.png`) in a field without it, naming a file
+  that nothing else ships, is a warning (`PXBUILD1148`): mark the field,
+  or put the file in the `include` folder. `dataFileResources(schema,
+  document)` in the authoring SDK lists both. Experimental.
 - A declared file the game does not have (`PXBUILD1145` when building) reads
   as its `default` at run time: `ctx.assets.exists` is true and
   `ctx.assets.readText` returns the default, and the Player reports it once
@@ -390,11 +399,11 @@ Beyond the commands:
   error there. It is also only for an async Story command or Action
   handler (not a line listener or a line filter), and its answer is text:
   a binary response (a synthesized voice) has to come as base64.
-- A command or Action handler replayed after a load or rollback must make
-  the same engine calls, in the same order, as when it first ran: the
-  journal answers them one by one, and a different call ends the replay
-  ("engine operation journal diverged", `PXJS7515`). Branch on what the
-  calls return, not on whether this is a replay.
-- `ctx.session.say` inside an awaited `boundary` command can fail with
-  `PXVM7602` ("Story is not running or waiting on the command"); found by
-  an outside test game, not yet fixed.
+- A command handler replayed after a load or rollback runs again from its
+  start up to its wait, reading the saved state, and must make the same
+  engine calls, with the same arguments, in the same order, as when it
+  first ran: the journal answers them one by one, and a different call ends
+  the replay. The error (`PXJS7001`, then `PXJS7515`) names the handler, the
+  call number and both calls ("the replay called stage.background(...)
+  where the handler first called ..."). Branch on what the calls return, not
+  on state that changed after the handler started.

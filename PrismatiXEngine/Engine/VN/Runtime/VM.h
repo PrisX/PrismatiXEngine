@@ -246,6 +246,10 @@ public:
     void SetTextFilter(std::function<std::string(const std::string&, const std::string&)> filter) {
         m_textFilter = std::move(filter);
     }
+    // A locale string by key (a music title's bgm.<name>), else the fallback.
+    [[nodiscard]] std::string LocaleText(const std::string& key, const std::string& fallback) const {
+        return FilterText(fallback, key);
+    }
     // A line's recording by its ID: <voiceDir><locale>/<id>.<ext> for the
     // language's own voice set, else <voiceDir><id>.<ext>; empty when there
     // is none.
@@ -706,6 +710,9 @@ private:
     bool m_waitRequested = false;
     std::function<bool()> m_timerHold;
     bool m_safetyRejected = false;
+    // An extension command (its executor or the host hook) is running its
+    // synchronous part: the state is still the wait the Story came from.
+    bool m_inExtensionCommand = false;
     std::uint64_t m_instructionsWithoutObservableYield = 0;
     // Where the last jump back went since the story last waited; -1: none.
     int m_loopHead = -1;

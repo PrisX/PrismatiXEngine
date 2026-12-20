@@ -718,7 +718,8 @@ export const commands: readonly CommandSpec[] = [
       "prismatix l10n import <file> [--locale <locale>] [--check] [--clear-empty]",
       "prismatix l10n status [--locale <locale>] [--json]", "prismatix l10n units [--locale <locale>] [--only <which>]"],
     description: [
-      "Every Story line, choice option and UI string is one unit, keyed by its line ID (prismatix ids). export",
+      "Every Story line, choice option, caption, notice, greyed-out option's reason (<line ID>.reason),",
+      "character name (character.<alias>) and UI string is one unit, keyed by its line ID (prismatix ids). export",
       "writes them with the speaker, the lines around each, its choice menu, the screen's character limit and",
       "its state: translated, stale (the source changed since; the old translation and source are given) or",
       "missing, and whether it changed since the last export. Tags and placeholders ({name}, [b], [if ...]) are",

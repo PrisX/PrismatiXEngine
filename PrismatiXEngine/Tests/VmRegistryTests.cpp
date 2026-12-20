@@ -545,6 +545,42 @@ void TestRegistryOwnership(px::test::Suite& suite, const std::filesystem::path& 
         suite.Expect(calls == 1 && host == std::vector<std::string>{"demo.wait"},
                      "a removed executor is not called again");
     });
+
+    // ctx.session.say before the handler's first await runs while the VM
+    // still holds the state the Story came from (idle at the start, after
+    // the previous command or a choice): the line shows all the same (PXVM7602
+    // before).
+    suite.Run("ExtensionCommandSaysBeforeItsFirstAwait", [&] {
+        savecompat::Headless headless(root);
+        std::vector<std::string> said;
+        const auto say = [&](px::vn::CommandExecutionContext&, const px::vn::Command& command) {
+            px::vn::Command line = command;
+            line.type = "say";
+            line.args.clear();
+            line.typedArgs.clear();
+            line.args.push_back({"text", "Line " + std::to_string(said.size() + 1)});
+            const bool shown = headless.session.VM().PresentScriptSay(line).IsOk();
+            said.push_back(shown ? headless.session.Dialogue().State().fullText : std::string("failed"));
+            return px::vn::CommandExecutionResult{px::vn::CommandExecutionState::Suspended, {}};
+        };
+        suite.Require(static_cast<bool>(headless.session.Commands().ReplaceSource(
+                          "say.extension", {ExtensionCommand("demo.say", say)})),
+                      "saying extension registers");
+        const std::string story = R"({"format":"PrismatiXRuntimeIR","schemaRevision":1,"documentId":"extension-story",
+"committedRevision":1,"operations":[
+{"operationId":"o1","sourceId":"s1","kind":"customNode","text":"","arguments":{"type":"demo.say","value":"{\"count\":1}"}},
+{"operationId":"o2","sourceId":"s2","kind":"customNode","text":"","arguments":{"type":"demo.say","value":"{\"count\":2}"}},
+{"operationId":"o3","sourceId":"s3","kind":"dialogue","text":"","arguments":{"speaker":"Aoi","text":"Done."}}]})";
+        suite.Require(headless.session.StartRuntimeIrText(story, "Runtime/say.pxir"), "story starts");
+        suite.Expect(said == std::vector<std::string>{"Line 1"} &&
+                         headless.session.VM().State() == px::vn::VMState::WaitingExternal,
+                     "the first command says its line at the start and waits");
+        headless.session.VM().NotifyExternalDone();
+        suite.Expect(said == std::vector<std::string>{"Line 1", "Line 2"},
+                     "the next command says its line after the previous one ended");
+        headless.session.VM().NotifyExternalDone();
+        suite.Expect(headless.session.Dialogue().State().fullText == "Done.", "the story goes on after both");
+    });
 }
 
 void TestSaveCompatibility(px::test::Suite& suite, const std::filesystem::path& root,

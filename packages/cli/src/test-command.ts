@@ -205,16 +205,42 @@ async function remapLog(text: string, projectRoot: string): Promise<string> {
   return (await projectExtensionRemapper(projectRoot))(text);
 }
 
-async function playerLog(dataRoot: string): Promise<{path: string; text: string} | undefined> {
+async function playerLogPaths(dataRoot: string): Promise<string[]> {
   const logs: string[] = [];
   try {
-    for (const entry of await readdir(dataRoot)) {
+    for (const entry of (await readdir(dataRoot)).sort()) {
       const log = join(dataRoot, entry, "logs", "PrismatiXPlayer.log");
       if (await regularFile(log)) logs.push(log);
     }
-  } catch { return undefined; }
-  if (logs.length === 0) return undefined;
-  return {path: logs[0]!, text: await readFile(logs[0]!, "utf8")};
+  } catch { /* no data yet */ }
+  return logs;
+}
+
+/** Where each Player log under a data root ends now: a journey reads only what it adds after. */
+export async function playerLogOffsets(dataRoot: string): Promise<Map<string, number>> {
+  const offsets = new Map<string, number>();
+  for (const log of await playerLogPaths(dataRoot)) offsets.set(log, (await stat(log)).size);
+  return offsets;
+}
+
+/**
+ * The Player log a journey wrote: the part after `since` (the offsets before
+ * the Player started), so a shared --data-root does not blame an earlier
+ * journey's errors on this one. A log that is shorter than its offset was
+ * started anew (rotated) and is read whole.
+ */
+export async function playerLog(dataRoot: string, since: ReadonlyMap<string, number> = new Map()):
+  Promise<{path: string; text: string} | undefined> {
+  const logs = await playerLogPaths(dataRoot);
+  // The log this journey wrote to: the one that grew (a new one counts).
+  let chosen: {path: string; text: string} | undefined;
+  for (const path of logs) {
+    const bytes = await readFile(path);
+    const offset = since.get(path) ?? 0;
+    const text = (bytes.length >= offset ? bytes.subarray(offset) : bytes).toString("utf8");
+    if (chosen === undefined || (chosen.text === "" && text !== "")) chosen = {path, text};
+  }
+  return chosen;
 }
 
 function logTail(log: {path: string; text: string}, lines = 40): string {
@@ -257,6 +283,7 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
   const sharedRoot = options.values.get("data-root");
   const dataRoot = sharedRoot !== undefined ? resolve(sharedRoot) : join(scratch, "user-data");
   await mkdir(dataRoot, {recursive: true});
+  const logOffsets = await playerLogOffsets(dataRoot);
   const portFile = join(scratch, "qa-ipc.port");
   const workingDirectory = resolve(options.values.get("working-directory") ?? dirname(player));
   let exitCode: number | null | undefined;
@@ -303,7 +330,7 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     if (exitCode !== 0) throw new Error(`The Player exited with code ${exitCode}`);
     // A command, Action or listener that threw is logged and skipped by the
     // Player; the journey fails on it unless it says the errors are expected.
-    const errors = journey.allowScriptErrors === true ? [] : scriptErrors((await playerLog(dataRoot))?.text ?? "");
+    const errors = journey.allowScriptErrors === true ? [] : scriptErrors((await playerLog(dataRoot, logOffsets))?.text ?? "");
     if (errors.length > 0)
       throw new Error(`Extension scripts failed during the journey (export const allowScriptErrors = true ` +
         `to accept it):\n${(await remapLog(errors.slice(0, 10).join("\n"), projectRoot))}` +
@@ -315,7 +342,7 @@ async function runJourney(file: string, player: string, options: TestCommandOpti
     if (child !== undefined && exitCode === undefined) child.kill();
   }
   const passed = failure === undefined;
-  const log = passed ? undefined : await playerLog(dataRoot);
+  const log = passed ? undefined : await playerLog(dataRoot, logOffsets);
   // A Player that exits before opening its QA IPC usually could not start;
   // its own report says why better than the missing port does.
   const boot = log === undefined || connected ? undefined : bootFailure(log.text);

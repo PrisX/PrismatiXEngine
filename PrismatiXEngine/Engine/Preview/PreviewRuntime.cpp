@@ -8,6 +8,7 @@
 #include "Engine/UI/Behavior/BehaviorGraph.h"
 #include "Engine/VN/GameCatalog.h"
 #include "Engine/Text/GlyphEffects.h"
+#include "Engine/Support/Utf8Path.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -475,7 +476,11 @@ ui::DialoguePresentation DialogueView(const RuntimeSession& session,
     view.speaker = dialogue.speaker;
     view.text = dialogue.displayText;
     view.chapterTitle = session.VM().Chapter();
-    view.musicTitle = session.VM().CurrentBgm();
+    // What the music bus plays, named as the Player's HUD names it: the
+    // Story's [bgm] and an extension's ctx.audio.playBGM both count.
+    const std::string& playing = session.Audio().CurrentMusicPath();
+    const std::string& music = playing.empty() ? session.VM().CurrentBgm() : playing;
+    if (!music.empty()) view.musicTitle = session.VM().LocaleText("bgm." + PathStemUtf8(music), PathStemUtf8(music));
     view.choices = choices;
     // Greyed-out options, their reasons and a timed choice's countdown, as
     // the Player shows them.

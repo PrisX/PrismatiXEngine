@@ -8,13 +8,13 @@ const object = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
 export function untranslatedWarnings(artifact: BuildArtifact, locales: Readonly<Record<string, unknown>>,
-  extensions: readonly ExtensionString[]): AuthoringDiagnostic[] {
-  const {defaultLocale, supportedLocales, units} = projectUnits(artifact, locales, extensions);
+  extensions: readonly ExtensionString[], documents: Readonly<Record<string, unknown>> = {}): AuthoringDiagnostic[] {
+  const {defaultLocale, supportedLocales, units} = projectUnits(artifact, locales, extensions, undefined, documents);
   const warnings: AuthoringDiagnostic[] = [];
   for (const locale of supportedLocales) {
     if (locale === defaultLocale) continue;
     const missing = localeUnits(units, {strings: object(object(locales[locale])?.strings) ?? {},
-      storyText: ownTexts(artifact, locale, defaultLocale, extensions), record: emptyTranslationRecord(locale)})
+      storyText: ownTexts(artifact, locale, defaultLocale, extensions, documents), record: emptyTranslationRecord(locale)})
       .filter((entry) => entry.state === "missing").length;
     if (missing > 0) warnings.push({severity: "warning", code: "PXCLI1710",
       message: `${locale}: ${missing} of ${units.length} lines and UI strings have no translation; the game shows them in ${defaultLocale}`,

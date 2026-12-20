@@ -62,7 +62,12 @@ async function add(options: Options): Promise<number> {
   const documentPath = projectFile(project.root, localeDocumentPath(locale));
   const files = await readLocaleFiles(project, locale);
   if (files.document === undefined) {
-    await writeJson(documentPath, {format: "PrismatiXLocale", schemaRevision: 1, locale, strings: {}});
+    // The source language's fonts until prismatix add fonts adds the new
+    // one's own: a locale without a fontChain draws its captions with none.
+    const sourceFonts = object(project.loaded.locales[project.defaultLocale])?.fontChain;
+    const fontChain = Array.isArray(sourceFonts) ? sourceFonts.filter((path): path is string => typeof path === "string") : [];
+    await writeJson(documentPath, {format: "PrismatiXLocale", schemaRevision: 1, locale,
+      ...(fontChain.length === 0 ? {} : {fontChain}), strings: {}});
     written.push(localeDocumentPath(locale));
   }
   // Scenes play the source Story in the new language too: its lines are

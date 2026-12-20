@@ -23,7 +23,11 @@ Status ScriptHost::RestoreCheckpoint(
                 .severity = diag::Severity::Fatal,
                 .code = "PXJS7515",
                 .category = "Script.Restore",
-                .message = "JavaScript checkpoint rollback could not recover the active realms"});
+                .message = "JavaScript checkpoint rollback could not recover the active realms",
+                .details = "A load or rollback runs each waiting command handler again from its start up to its "
+                           "wait, and one did not make the same engine calls as when it first ran: the PXJS7001 "
+                           "before this names the handler and the call that differed. A replayed handler must "
+                           "repeat its engine calls, with the same arguments, in the same order."});
             return false;
         }
         return true;

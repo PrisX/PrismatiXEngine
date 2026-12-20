@@ -8,7 +8,7 @@ import {nativeJsonValueValid, nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {textTagProblems} from "./text-tags.js";
 import {storyCommandSchema} from "./story-command-schema.js";
-import {dataFieldTextProblems, dataOptionsProblems} from "./extension-data-options.js";
+import {dataFieldTextProblems, dataOptionsProblems, dataResourceFilters} from "./extension-data-options.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -921,6 +921,12 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       // Fields chosen from another file's records (optionsFrom in a data schema).
       for (const [pointer, message] of dataOptionsProblems(objects(root.data) as unknown as readonly ExtensionDataFile[]))
         diagnostics.push(issue("PXSDKSEM1148", `Extension data: ${message}`, path, pointer));
+      // A data field naming a project file to ship (resourceFilter), as a resource parameter's.
+      for (const [pointer, filter] of dataResourceFilters(objects(root.data) as unknown as readonly ExtensionDataFile[]))
+        for (const item of typeof filter === "string" && filter.trim() !== "" ? filter.split(",").map((value) => value.trim()) : [""])
+          if (!mediaKindPattern.test(item) && !fileGlobPattern.test(item))
+            diagnostics.push(issue("PXSDKSEM1138", "Extension resourceFilter items are media kinds (image/*) or file-name globs (*.model3.json)",
+              path, `${pointer}: ${item}`));
       // What editors show for its fields: title and description, and per editor language.
       for (const [pointer, message] of dataFieldTextProblems(objects(root.data) as unknown as readonly ExtensionDataFile[]))
         diagnostics.push(issue("PXSDKSEM1149", `Extension data field text: ${message}`, path, pointer));

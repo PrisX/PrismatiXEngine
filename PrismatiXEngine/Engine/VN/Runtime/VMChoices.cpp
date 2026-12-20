@@ -77,7 +77,11 @@ void VM::CollectChoices() {
                               ops.Text(K::target), code[index].sourceId, code[index].operationId};
                 if (greyed) {
                     choice.disabled = true;
-                    choice.reason = FilterShown(m_vars.Substitute(ops.Text(K::reason)), {}, "reason");
+                    // Its translation is keyed `<option id>.reason` (prismatix l10n).
+                    const std::string textId = ops.Text(K::textId);
+                    choice.reason = FilterShown(
+                        m_vars.Substitute(FilterText(ops.Text(K::reason), textId.empty() ? textId : textId + ".reason")),
+                        {}, "reason");
                 }
                 if (timeout && written == timeoutOption && !greyed)
                     timeout->choice = static_cast<int>(m_choices.size());

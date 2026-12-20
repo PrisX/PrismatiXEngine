@@ -345,6 +345,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXBUILD1142: "List warning codes such as PXBUILD1140 in ignoreWarnings",
   PXBUILD1143: "Name your own screen for the route in uiEntryPoints, or remove one of the extensions",
   PXBUILD1145: "Run prismatix extension data --init to write the file's default, then fill it in",
+  PXBUILD1148: "Give the data schema's field \"resourceFilter\": \"image/*\" so the file ships, or move it into the data's include folder",
   PXBUILD1146: "Name the slot as <screen>.<place> (such as hud.quick-menu) and give a .tsx or .pxui screen",
   PXBUILD1147: "Switch off a slot one of the project's extensions fills: {slot, extension: its manifest id, off: true}",
   PXBUILD2109: "Compare the number: visibleWhen=\"vars.coins > 0\", or compare: {op: \">\", value: 0} in the binding",

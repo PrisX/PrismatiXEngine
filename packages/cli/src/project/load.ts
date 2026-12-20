@@ -772,7 +772,7 @@ export async function compileLoaded(loaded: LoadedProject, committedRevision?: n
       {documents: loaded.documents, nodeSpans: loaded.uiNodeSpans}));
   // Which languages still show lines in the source language (validate, dev, build).
   if (result.valid && result.artifact !== undefined)
-    warnings.push(...untranslatedWarnings(result.artifact, loaded.locales, ownStrings));
+    warnings.push(...untranslatedWarnings(result.artifact, loaded.locales, ownStrings, loaded.documents));
   // prismatix.json ignoreWarnings also covers the warnings the CLI adds.
   const ignored = ignoredWarningCodes(loaded.project);
   const kept = warnings.filter((item) => !ignored.has(item.code));

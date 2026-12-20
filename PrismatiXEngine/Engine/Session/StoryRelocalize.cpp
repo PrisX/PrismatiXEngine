@@ -59,7 +59,14 @@ void RelocalizeChoice(vn::Choice& choice, const vn::Command& command,
     };
     choice.text = filtered(LocalizedCommandText(command, "text", translations, variables, functions), "choice",
                            command.Get("textId"));
-    if (choice.disabled) choice.reason = filtered(variables.Substitute(command.Get("reason")), "reason", {});
+    if (choice.disabled) {
+        // Its translation is keyed `<option id>.reason`, as the VM shows it.
+        const std::string textId = command.Get("textId");
+        const auto translated = textId.empty() ? translations.end() : translations.find(textId + ".reason");
+        choice.reason = filtered(variables.Substitute(translated == translations.end() ? command.Get("reason")
+                                                                                       : translated->second),
+                                 "reason", {});
+    }
 }
 
 bool RelocalizeRuntimeState(RuntimeSession::GameState& state, std::shared_ptr<const vn::Program> candidate,

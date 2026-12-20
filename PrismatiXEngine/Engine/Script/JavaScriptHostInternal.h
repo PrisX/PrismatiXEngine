@@ -82,6 +82,17 @@ constexpr std::pair<NativeOp, const char*> kNativeMethods[] = {
 
 bool IsJsonValue(const Variant& value, const int depth = 0);
 
+// A journaled engine call as the author wrote it, e.g. stage.background("a.png", true).
+std::string JournalCallText(std::string_view operation, const VariantArray& arguments);
+// Why a load or rollback could not replay a command handler: which call
+// differed (call is 1-based; recorded is null when the replay made more calls
+// than were recorded, made null when it made fewer) and what the handler must do.
+std::string JournalDivergence(std::size_t call, const EngineOperationJournalEntry* recorded,
+                              std::string_view operation, const VariantArray* arguments);
+// Throws an InternalError with the whole message (JS_ThrowInternalError cuts
+// its message at 256 bytes, which cut the divergence's guidance off).
+JSValue ThrowInternalError(JSContext* context, const std::string& message);
+
 }  // namespace px::script::js_host
 
 namespace px::script {

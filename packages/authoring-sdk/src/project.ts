@@ -32,6 +32,8 @@ import {compileStoryProject, type StoryIndexDocument, type StoryProjectCompilati
   type StoryProjectProgress, mappedSpan, storyStartResolves} from "./story-project.js";
 import {ENGINE_VERSION} from "./version.js";
 import {extensionApiAcceptance} from "./extension-api.js";
+import {characterNameKey} from "./translation.js";
+import {dataFileResources} from "./extension-data-options.js";
 import {encodeRuntimeIr, encodeSourceMap} from "./runtime-binary.js";
 import {bundledExtensionManifest, extensionUsesTypeScript} from "./extension-typescript.js";
 import {gameExtensionManifest, hasGameSide} from "./extension-sides.js";
@@ -1284,6 +1286,24 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
           if (typeof value === "string") localizedResources[id] = value;
       }
     }
+    // A character's name in this language: its locale string character.<alias>
+    // (prismatix l10n) wins over the character file's displayNames.
+    const localeStrings = document !== null && typeof document === "object" && !Array.isArray(document)
+      ? (document as Record<string, JsonValue>).strings : undefined;
+    const named = (key: string): string | undefined => {
+      const value = localeStrings !== null && typeof localeStrings === "object" && !Array.isArray(localeStrings)
+        ? (localeStrings as Record<string, JsonValue>)[key] : undefined;
+      return typeof value === "string" && value !== "" ? value : undefined;
+    };
+    const nameOf = (character: CharacterDocument): string | undefined => {
+      const key = characterNameKey(character);
+      return key === undefined ? undefined : named(key);
+    };
+    const localeCharacters = characters.some((character) => nameOf(character) !== undefined)
+      ? characters.map((character) => {
+        const name = nameOf(character);
+        return name === undefined ? character : {...character, displayNames: {...character.displayNames, [locale]: name}};
+      }) : characters;
     const storyContext = {
       storyIndex,
       locale,
@@ -1293,7 +1313,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         {storyIndexSource: input.storyIndexSource}),
       documentId: project.id,
       ...(input.committedRevision === undefined ? {} : {committedRevision: input.committedRevision}),
-      characters,
+      characters: localeCharacters,
       game,
       extensions,
       resources: {...resourcePaths, ...localizedResources},
@@ -1415,6 +1435,7 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
         {document, text: input.documentSources?.[projectPath]});
     } catch { /* Project parsing diagnostics are reported by normalization. */ }
   }
+  const unmarkedDataPaths: {manifestPath: string; file: string; pointer: string; value: string}[] = [];
   const addResourceRef = (value: unknown, origin: string,
     sourcePath?: string, sourcePointer?: string): void => {
     const location = sourcePath === undefined || sourcePointer === undefined
@@ -1455,6 +1476,19 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
             manifestPath,
             `/${kind}/${declarationIndex}/parameters/${parameterIndex}/default`);
       }
+    }
+    // A picture (any project file) the extension's data file names ships when
+    // its schema field says so (resourceFilter); another path-shaped string is
+    // only warned about below if nothing else ships that file (PXBUILD1148).
+    for (const file of extension.data ?? []) {
+      let text: string | undefined;
+      try { text = sourceFiles[file.path] ?? input.resourceText?.(file.path); } catch { text = undefined; }
+      if (text === undefined) continue;
+      let document: JsonValue;
+      try { document = JSON.parse(text.replace(/^\uFEFF/u, "")) as JsonValue; } catch { continue; }
+      const found = dataFileResources(file.schema, document);
+      for (const {pointer, value} of found.marked) addResourceRef(value, `${file.path}:${pointer}`, file.path, pointer);
+      for (const {pointer, value} of found.unmarked) unmarkedDataPaths.push({manifestPath, file: file.path, pointer, value});
     }
   }
   const addUiResourceRefs = (document: JsonValue, origin: string): void => {
@@ -1881,6 +1915,19 @@ function compileProjectUnfiltered(input: CompileProjectInput): ProjectCompileRes
             message: `${file.path} is missing: ${(extension as {id?: string}).id ?? manifestPath} reads it`,
             path: manifestPath,
             hint: "Run prismatix extension data --init to write its default, then fill it in"});
+  // A project file a data file names in a field its schema does not mark: it
+  // ships only if something else names it, so say how to mark it.
+  if (input.resourceExists !== undefined && unmarkedDataPaths.length > 0) {
+    const shipped = new Set([...dependencyReferences.map((reference) => reference.value),
+      ...includedResources.map((reference) => reference.value)]);
+    for (const {manifestPath, file, pointer, value} of unmarkedDataPaths)
+      if (!shipped.has(value) && input.resourceExists(value))
+        diagnostics.push({severity: "warning", code: "PXBUILD1148",
+          message: `${file} names ${value} (${pointer}), which does not ship with the game`,
+          path: file,
+          hint: `Give that field "resourceFilter" (such as "image/*") in the data schema of ${manifestPath}, ` +
+            "or put the file in the folder its data entry's include names"});
+  }
   if (input.resourceExists !== undefined) {
     let locationsBySource: Map<string, LocatedResourceReference[]> | undefined;
     const sourceSpans = new Map<string, ReturnType<typeof jsonPointerSpans>>();

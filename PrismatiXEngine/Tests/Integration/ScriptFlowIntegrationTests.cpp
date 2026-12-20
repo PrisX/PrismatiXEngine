@@ -2,6 +2,7 @@
 // ctx.ui.prompt/resolve, a command's result (`-> name`), ctx.session.jump and
 // call, ctx.input.waitFor and the per-line "dialogue.line" event, each under
 // save, load and rollback (the checkpoint a save keeps).
+#include "Engine/Diagnostics/Diagnostic.h"
 #include "Engine/Platform/Input.h"
 #include "Engine/Script/ScriptFrameScheduler.h"
 #include "Engine/Script/ScriptHost.h"
@@ -359,6 +360,27 @@ void TestFlowAndAwaitedUi(px::test::Suite& suite) {
     host->CancelPending();
     suite.Expect(errors() == 0 && console.empty(), "flow fixture should run without script errors",
                  console.empty() ? std::string() : console.front().text);
+    // A replay that makes a different engine call says which one (with its
+    // arguments) and what a replayed handler must do (PXJS7515).
+    suite.Require(host->RunString(R"js(
+        Engine.RegisterCommand("flow.journaled", async () => { Engine.GetVariable("flow.unset"); await Engine.WaitSeconds(5); });
+    )js", "journal-fixture") && host->InvokeCommand(command("flow.journaled", {})), "a journaled command should wait");
+    auto diverged = host->CapturePending();
+    host->CancelPending();
+    suite.Require(diverged.size() == 1 && !diverged.front().journal.empty(), "the command journaled its engine calls");
+    diverged.front().journal.front().arguments.push_back(px::Variant("recorded-only"));
+    const std::size_t before = px::diag::Global().Snapshot().size();
+    suite.Expect(!host->RestorePending(diverged), "a replay that calls differently fails");
+    const auto emitted = px::diag::Global().Snapshot();
+    suite.Expect(std::any_of(emitted.begin() + static_cast<std::ptrdiff_t>(before), emitted.end(), [](const auto& item) {
+                     const std::string text = px::diag::Describe(item);
+                     return text.find("engine call 1: the replay called ") != std::string::npos &&
+                            text.find("where the handler first called ") != std::string::npos &&
+                            text.find("\"recorded-only\"") != std::string::npos &&
+                            text.find("must make the same engine calls") != std::string::npos;
+                 }),
+                 "the divergence names the call that differed and says the replay must repeat its calls");
+    host->CancelPending();
 }
 
 }  // namespace

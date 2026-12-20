@@ -217,3 +217,52 @@ export function dataFieldOptions(from: ExtensionDataOptionsFrom, document: JsonV
   }
   return options;
 }
+
+/** A string in a data file that names a project file, by its pointer in the file. @experimental */
+export interface ExtensionDataResource {
+  readonly pointer: string;
+  readonly value: string;
+}
+
+// A project file's path: a folder, a name and an extension, no scheme or spaces.
+const pathShaped = /^[^\s:\\/][^\s:\\]*\/[^\s:\\/]+\.[A-Za-z0-9]{2,5}$/u;
+
+/**
+ * The project files a data file names: each string whose schema field has
+ * `resourceFilter` (`marked`: they ship with the game), and each other string
+ * shaped like a project path (`unmarked`: the build warns when one is a file
+ * nothing else ships). The schema is followed through `properties`, `items`
+ * and `additionalProperties`. @experimental
+ */
+export function dataFileResources(schema: JsonValue | undefined, document: JsonValue | undefined):
+  {readonly marked: readonly ExtensionDataResource[]; readonly unmarked: readonly ExtensionDataResource[]} {
+  const marked: ExtensionDataResource[] = [];
+  const unmarked: ExtensionDataResource[] = [];
+  const walk = (node: JsonValue | undefined, value: JsonValue | undefined, pointer: string, depth: number): void => {
+    if (depth > 64) return;
+    const field = isObject(node) ? node : undefined;
+    if (typeof value === "string") {
+      if (typeof field?.resourceFilter === "string" && field.resourceFilter.trim() !== "") {
+        if (value !== "") marked.push({pointer, value});
+      } else if (pathShaped.test(value)) unmarked.push({pointer, value});
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(field?.items, item, `${pointer}/${index}`, depth + 1));
+      return;
+    }
+    if (!isObject(value)) return;
+    const properties = isObject(field?.properties) ? field.properties as JsonObject : undefined;
+    for (const [key, item] of Object.entries(value))
+      walk(properties !== undefined && Object.hasOwn(properties, key) ? properties[key] : field?.additionalProperties, item,
+        `${pointer}/${escape(key)}`, depth + 1);
+  };
+  walk(schema, document, "", 0);
+  return {marked, unmarked};
+}
+
+/** Every `resourceFilter` in a manifest's `data` schemas, as [pointer, filter] pairs. @experimental */
+export function dataResourceFilters(files: readonly ExtensionDataFile[]): readonly (readonly [string, JsonValue])[] {
+  return files.flatMap((file, index) => nodes(file.schema, "", (node) => node.resourceFilter !== undefined)
+    .map(([pointer, node]) => [`/data/${index}/schema${pointer}/resourceFilter`, node.resourceFilter!] as const));
+}

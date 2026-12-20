@@ -173,8 +173,10 @@ Status VM::PresentScriptSay(const Command& command) {
         problem = "the line has no text";
     else if (m_seeking)
         problem = "the Story is seeking (a jump in the Preview or a load is placing it); say again after it";
-    else if (m_state != VMState::Running && m_state != VMState::WaitingExternal &&
-             m_state != VMState::WaitingClick)
+    // Inside its command's handler before its first await the state is still
+    // the one the Story came from (the choice just picked, a timer, a click).
+    else if (!m_inExtensionCommand && m_state != VMState::Running &&
+             m_state != VMState::WaitingExternal && m_state != VMState::WaitingClick)
         problem = "the Story is not running or waiting on the command (it is at a choice, a timed wait, "
                   "a video, paused or finished)";
     if (!problem.empty()) {

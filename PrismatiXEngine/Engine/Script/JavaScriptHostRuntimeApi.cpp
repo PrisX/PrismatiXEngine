@@ -737,9 +737,9 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         }
         const Status status = services.presentScriptSay(say);
         if (!status)
-            return JS_ThrowInternalError(context, "%s",
-                status.Diagnostics().empty() ? "script say presentation failed"
-                                             : diag::Describe(status.Diagnostics().front()).c_str());
+            return ThrowInternalError(context,
+                status.Diagnostics().empty() ? std::string("script say presentation failed")
+                                             : diag::Describe(status.Diagnostics().front()));
         return JS_UNDEFINED;
     }
     if (operation == "session.selectChoice") {
@@ -1040,14 +1040,13 @@ JSValue ScriptHost::Impl::RuntimeOperation(
 
     if (replayJournal) {
         if (replayJournalCursor >= replayJournal->size())
-            return JS_ThrowInternalError(
-                context, "engine operation journal ended before replay");
+            return ThrowInternalError(context,
+                JournalDivergence(replayJournalCursor + 1, nullptr, operation, &arguments));
         const auto& expected = (*replayJournal)[replayJournalCursor++];
         if (expected.operation != operation ||
             expected.arguments != arguments)
-            return JS_ThrowInternalError(
-                context, "engine operation journal diverged at operation %s",
-                std::string(operation).c_str());
+            return ThrowInternalError(context,
+                JournalDivergence(replayJournalCursor, &expected, operation, &arguments));
         return expected.resultUndefined ? JS_UNDEFINED
                                         : ToJavaScript(expected.result);
     }

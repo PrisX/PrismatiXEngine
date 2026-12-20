@@ -1,6 +1,6 @@
 // Compiling a project into a Runtime artifact and publishing it safely,
 // reusing what an earlier build left unchanged.
-import {pseudoLocalizedArtifact} from "../l10n/pseudo.js";
+import {pseudoLocalizeCharacterNames, pseudoLocalizedArtifact} from "../l10n/pseudo.js";
 import {createHash} from "node:crypto";
 import {existsSync} from "node:fs";
 import {copyFile, link, mkdir, readdir, rm, stat, writeFile} from "node:fs/promises";
@@ -390,6 +390,7 @@ export async function buildProject(projectArgument: string | undefined, outputAr
   const startedAt = Date.now();
   buildProgress("load", 0, 1);
   const loaded = await loadProject(projectArgument);
+  if (pseudoLocalize) pseudoLocalizeCharacterNames(loaded.project, loaded.documents, loaded.locales);
   buildProgress("load", 1, 1, 0, true);
   const output = resolve(outputArgument ?? join(loaded.root, ".prismatix", "build"));
   const reuseRoot = previousBuild?.output ?? output;

@@ -362,11 +362,13 @@ JSValue ScriptHost::Impl::NativeOperation(const NativeOp op,
             const VariantArray arguments{Variant(service), Variant(HexBytes(data, bytes))};
             if (replayJournal) {
                 if (replayJournalCursor >= replayJournal->size())
-                    return JS_ThrowInternalError(context, "engine operation journal ended before replay");
+                    return ThrowInternalError(context,
+                        JournalDivergence(replayJournalCursor + 1, nullptr, "native.request", &arguments));
                 const auto& expected = (*replayJournal)[replayJournalCursor++];
                 const auto* recorded = expected.result.TryGet<std::string>();
                 if (expected.operation != "native.request" || expected.arguments != arguments || !recorded)
-                    return JS_ThrowInternalError(context, "engine operation journal diverged at operation native.request");
+                    return ThrowInternalError(context,
+                        JournalDivergence(replayJournalCursor, &expected, "native.request", &arguments));
                 const auto response = BytesFromHex(*recorded);
                 return JS_NewUint8ArrayCopy(context, response.data(), response.size());
             }

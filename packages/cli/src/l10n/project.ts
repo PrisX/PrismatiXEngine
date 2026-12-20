@@ -1,6 +1,6 @@
 // What `prismatix l10n` and `prismatix voice` read from a project: the
-// compiled game's translation units (Story lines, choice options and UI
-// strings, by line ID), each locale's translations and translation record,
+// compiled game's translation units (Story lines, choice options, captions,
+// notices, reasons, character names and UI strings, by ID), each locale's translations and translation record,
 // and the files beside them.
 import {readFile} from "node:fs/promises";
 import {
@@ -60,7 +60,7 @@ export async function loadLocalizationProject(projectArgument?: string): Promise
   const artifact = compiled.artifact;
   const extensions = extensionStrings(loaded.project, loaded.documents);
   const {defaultLocale, supportedLocales, units} = projectUnits(artifact, loaded.locales, extensions,
-    unitOptions(loaded.project));
+    unitOptions(loaded.project), loaded.documents);
   const provisionalIds = compiled.diagnostics.filter((item) => item.code === "PXSTORY1405").length;
   return {loaded, root: loaded.root, defaultLocale, supportedLocales, artifact, units, extensions, provisionalIds,
     warnings: compiled.diagnostics.filter((item) => item.severity === "warning")};
@@ -87,7 +87,7 @@ export async function readLocaleFiles(project: LocalizationProject, locale: stri
   const recordValue = await read(translationRecordPath(locale));
   const record = recordValue === undefined ? emptyTranslationRecord(locale) : parseTranslationRecord(recordValue, locale);
   // A locale's own Story files and the extensions' text in it are translations too.
-  const storyText = ownTexts(project.artifact, locale, project.defaultLocale, project.extensions);
+  const storyText = ownTexts(project.artifact, locale, project.defaultLocale, project.extensions, project.loaded.documents);
   return {...(document === undefined ? {} : {document}),
     strings: object(document?.strings) ?? {}, storyText, record};
 }

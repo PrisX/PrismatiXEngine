@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  compileStory, compileTranslation, displayTranslation, emptyTranslationRecord, joinStoryText, localeStatus,
+  characterNameKey, characterTranslationUnits, compileStory, compileTranslation, isLineTranslationKey, operationTexts, displayTranslation, emptyTranslationRecord, joinStoryText, localeStatus,
   localeUnits, parseStory, parseXml, pseudoLocalize, readTranslationCsv, readXliff, splitStoryText,
   storyTranslationUnits, stringTranslationUnits, translationSourceHash, visibleText, writeTranslationCsv,
   writeXliff12, writeXliff2,
@@ -210,6 +210,31 @@ test("XLIFF 1.2 round trip: bpt/ept/ph carry the written tags, maxwidth and need
     `<g id="${ph("[b]")}">太</g><g id="${ph("[ruby=yomi]")}">読</g>$2`);
   const row = readXliff(edited).entries.find((entry) => entry.id === hello.id)!;
   assert.deepEqual(compileTranslation(hello, row.target).issues, [], row.target);
+});
+
+test("captions, notices, a greyed-out option's reason and character names are units", () => {
+  const source = ["*start", "[caption Three years ago]", "@Mika Hello.", "[notice Got the key]", "[choice]",
+    "- Stay", "- Open -> if false else disabled \"Needs the key\"", "[endchoice]", "[end]", ""].join("\n");
+  const compiled = compileStory(parseStory(source, "Story/main.pxstory"), {documentId: "l10n", game});
+  assert.ok(compiled.valid, JSON.stringify(compiled.diagnostics));
+  const list = storyTranslationUnits({runtimeIr: compiled.runtimeIr!, sourceMap: compiled.sourceMap!});
+  assert.deepEqual(list.map((unit) => [unit.kind, unit.source]), [["caption", "Three years ago"], ["dialogue", "Hello."],
+    ["notice", "Got the key"], ["choice", "Stay"], ["choice", "Open"], ["reason", "Needs the key"]]);
+  const open = list.find((unit) => unit.source === "Open")!;
+  const reason = list.find((unit) => unit.kind === "reason")!;
+  assert.equal(reason.id, `${open.id}.reason`);
+  assert.equal(reason.group, open.group, "a reason is in its option's menu");
+  assert.ok(isLineTranslationKey(reason.id) && isLineTranslationKey(open.id) && !isLineTranslationKey("character.mika"));
+  const caption = compiled.runtimeIr!.operations.find((operation) => operation.kind === "timeline")!;
+  assert.deepEqual(operationTexts(caption), {[list[0]!.id]: "Three years ago"});
+  // A character's name by its first plain alias, from its file in the source language.
+  assert.equal(characterNameKey({id: "c1", aliases: ["美香", "mika"]}), "character.mika");
+  assert.equal(characterNameKey({id: "c1", aliases: ["美香"]}), "character.c1");
+  const names = characterTranslationUnits([{file: "Characters/mika.pxcharacter",
+    character: {aliases: ["mika"], displayName: "Mika", displayNames: {ja: "ミカ"}}}], "ja");
+  assert.deepEqual(names.map((unit) => [unit.id, unit.kind, unit.source]), [["character.mika", "name", "ミカ"]]);
+  // A name key in the strings is not a UI string unit.
+  assert.deepEqual(stringTranslationUnits({"character.mika": "Mika"}, "Content/Localization/en.json"), []);
 });
 
 test("UI strings are units too; Story line IDs in strings are not", () => {

@@ -130,10 +130,15 @@ export function unitPieces(compiled: string, authored?: string): TranslationPiec
 // ---------------------------------------------------------------------------
 // Units
 
-export type TranslationUnitKind = "dialogue" | "narration" | "choice" | "string";
+/**
+ * A Story line, a choice option, a caption or notice, a greyed-out option's
+ * reason (`<option id>.reason`), a character's name (`character.<alias>`) or a
+ * UI string.
+ */
+export type TranslationUnitKind = "dialogue" | "narration" | "choice" | "caption" | "notice" | "reason" | "name" | "string";
 
 export interface TranslationUnit {
-  /** The line's ID (its sourceId, `story-…`) or the UI string's key. */
+  /** The line's ID (its sourceId, `story-…`), `<option id>.reason`, `character.<alias>` or the UI string's key. */
   readonly id: string;
   readonly kind: TranslationUnitKind;
   /** The Story file (or locale document) and line. */
@@ -167,6 +172,43 @@ export function translationSourceHash(source: string): string {
 const unitKinds: Readonly<Record<string, TranslationUnitKind>> = {
   dialogue: "dialogue", narration: "narration", choiceOption: "choice"};
 
+/** The unit an operation is: a line, an option, a caption ([caption]) or a notice ([notice]). */
+function unitKindOf(operation: {readonly kind: string; readonly arguments: Readonly<Record<string, string>>}):
+  TranslationUnitKind | undefined {
+  const line = unitKinds[operation.kind];
+  if (line !== undefined) return line;
+  if (operation.kind === "timeline" && operation.arguments.mode === "caption") return "caption";
+  if (operation.kind === "ui" && operation.arguments.operation === "notice") return "notice";
+  return undefined;
+}
+
+/** The text an operation shows in a locale, by unit ID: its line, caption or notice, and an option's reason. */
+export function operationTexts(operation: {readonly kind: string; readonly sourceId: string; readonly text: string;
+  readonly arguments: Readonly<Record<string, string>>}): Record<string, string> {
+  const kind = unitKindOf(operation);
+  if (kind === undefined || operation.sourceId.includes("/")) return {};
+  const texts: Record<string, string> = {};
+  const text = kind === "caption" || kind === "notice" ? operation.arguments.text ?? "" : operation.arguments.text ?? operation.text;
+  if (text !== "") texts[operation.sourceId] = text;
+  const reason = kind === "choice" ? operation.arguments.reason ?? "" : "";
+  if (reason !== "") texts[reasonTranslationKey(operation.sourceId)] = reason;
+  return texts;
+}
+
+/** A greyed-out option's reason: the option's ID and `.reason`. */
+export const reasonTranslationKey = (optionId: string): string => `${optionId}.reason`;
+/**
+ * A character's name in a language: `character.<alias>` in its locale
+ * document's strings, by its first alias that is a plain name (letters,
+ * digits, `.`, `_`, `-`), else by its id; undefined when it has neither.
+ */
+export function characterNameKey(character: {readonly id?: string; readonly aliases?: readonly string[]}): string | undefined {
+  const plain = (value: string | undefined): value is string =>
+    value !== undefined && /^[A-Za-z0-9][A-Za-z0-9._-]*$/u.test(value);
+  const alias = character.aliases?.find(plain);
+  return alias !== undefined ? `character.${alias}` : plain(character.id) ? `character.${character.id}` : undefined;
+}
+
 function limitFor(options: TranslationUnitOptions | undefined, id: string, kind: TranslationUnitKind): number | undefined {
   const limits = options?.maxCharacters;
   const value = limits?.[id] ?? limits?.[kind];
@@ -175,13 +217,15 @@ function limitFor(options: TranslationUnitOptions | undefined, id: string, kind:
 
 function contextLine(unit: TranslationUnit): string {
   const text = visibleText(unit.pieces);
-  return unit.kind === "choice" ? `- ${text}` : unit.speaker === undefined ? text : `${unit.speaker}: ${text}`;
+  return unit.kind === "choice" ? `- ${text}` : unit.kind === "reason" ? `  (${text})`
+    : unit.speaker === undefined ? text : `${unit.speaker}: ${text}`;
 }
 
 /**
- * One unit per Story line, choice option and narration of a compiled
- * program (the default locale's), in program order, with the lines around
- * it as context and choice options grouped by menu.
+ * One unit per Story line, choice option, narration, caption and notice of
+ * a compiled program (the default locale's), and per greyed-out option's
+ * reason, in program order, with the lines around it as context and choice
+ * options (and their reasons) grouped by menu.
  */
 export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDocument;
   readonly sourceMap: RuntimeSourceMap}, options?: TranslationUnitOptions): TranslationUnit[] {
@@ -190,7 +234,7 @@ export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDoc
   const seen = new Set<string>();
   let group: string | undefined;
   for (const operation of program.runtimeIr.operations) {
-    const kind = unitKinds[operation.kind];
+    const kind = unitKindOf(operation);
     if (kind === undefined) {
       // A choice menu is its options in a row; the jumps and labels of
       // their bodies follow them.
@@ -198,7 +242,7 @@ export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDoc
       continue;
     }
     const args = operation.arguments;
-    const source = args.text ?? operation.text;
+    const source = kind === "caption" || kind === "notice" ? args.text ?? "" : args.text ?? operation.text;
     if (source === "" || seen.has(operation.sourceId) || operation.sourceId.includes("/")) continue;
     seen.add(operation.sourceId);
     if (kind === "choice") group ??= operation.sourceId;
@@ -206,7 +250,7 @@ export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDoc
     const mapping = where.get(operation.operationId);
     // A line's operation text is what the author wrote; an option's also
     // holds its `-> label` and condition.
-    const authored = kind === "choice" ? undefined : operation.text;
+    const authored = kind === "dialogue" || kind === "narration" ? operation.text : undefined;
     units.push({
       id: operation.sourceId, kind,
       file: mapping?.sourceUri ?? "", line: mapping?.startLine ?? operation.sourceLine,
@@ -216,6 +260,15 @@ export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDoc
       ...(limitFor(options, operation.sourceId, kind) === undefined ? {}
         : {maxCharacters: limitFor(options, operation.sourceId, kind)!}),
       sourceHash: translationSourceHash(source)});
+    // The reason a greyed-out option gives, beside its option.
+    const reason = kind === "choice" ? args.reason ?? "" : "";
+    if (reason !== "") {
+      const id = reasonTranslationKey(operation.sourceId);
+      units.push({id, kind: "reason", file: mapping?.sourceUri ?? "", line: mapping?.startLine ?? operation.sourceLine,
+        ...(group !== undefined ? {group} : {}), source: reason, pieces: unitPieces(reason, undefined),
+        ...(limitFor(options, id, "reason") === undefined ? {} : {maxCharacters: limitFor(options, id, "reason")!}),
+        sourceHash: translationSourceHash(reason)});
+    }
   }
   // Context: the lines before and after in the file as written (a menu's
   // options come in a row in the program, their bodies after them).
@@ -229,9 +282,33 @@ export function storyTranslationUnits(program: {readonly runtimeIr: RuntimeIrDoc
   });
 }
 
-/** Whether a locale string key is a Story line's ID (the Story's own translation table). */
+/** Whether a locale string key is a Story line's ID or an option's reason (the Story's own translation table). */
 export function isLineTranslationKey(key: string): boolean {
-  return /^story-[0-9a-f]{16}$/u.test(key);
+  return /^story-[0-9a-f]{16}(?:\.reason)?$/u.test(key);
+}
+
+/** A character as its file gives its names. */
+export interface NamedCharacter {
+  readonly id?: string;
+  readonly aliases?: readonly string[];
+  readonly displayName: string;
+  readonly displayNames?: Readonly<Record<string, string>>;
+}
+
+/** One unit per character's name (`character.<alias>`): its name in the default locale, from its file. */
+export function characterTranslationUnits(characters: readonly {readonly character: NamedCharacter; readonly file: string}[],
+  defaultLocale: string, options?: TranslationUnitOptions): TranslationUnit[] {
+  const units: TranslationUnit[] = [];
+  for (const {character, file} of characters) {
+    const source = character.displayNames?.[defaultLocale] ?? character.displayName;
+    if (typeof source !== "string" || source === "") continue;
+    const id = characterNameKey(character);
+    if (id === undefined) continue;
+    const limit = limitFor(options, id, "name");
+    units.push({id, kind: "name", file, line: 0, source, pieces: splitStoryText(source),
+      ...(limit === undefined ? {} : {maxCharacters: limit}), sourceHash: translationSourceHash(source)});
+  }
+  return units;
 }
 
 /** One unit per UI string of the source locale document (`strings`), Story line IDs left out. */
@@ -239,7 +316,7 @@ export function stringTranslationUnits(strings: Readonly<Record<string, unknown>
   options?: TranslationUnitOptions): TranslationUnit[] {
   const units: TranslationUnit[] = [];
   for (const [key, value] of Object.entries(strings)) {
-    if (typeof value !== "string" || value === "" || isLineTranslationKey(key)) continue;
+    if (typeof value !== "string" || value === "" || isLineTranslationKey(key) || key.startsWith("character.")) continue;
     const limit = limitFor(options, key, "string");
     units.push({id: key, kind: "string", file, line: 0, source: value, pieces: splitStoryText(value),
       ...(limit === undefined ? {} : {maxCharacters: limit}), sourceHash: translationSourceHash(value)});

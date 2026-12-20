@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import {mkdtemp, rm, writeFile} from "node:fs/promises";
+import {appendFile, mkdir, mkdtemp, rm, writeFile} from "node:fs/promises";
 import {createServer, type AddressInfo, type Socket} from "node:net";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 
 import {PlayerTestClient} from "../src/qa-client.js";
-import {bootFailure, exportsJourney, loadJourney, scriptErrors} from "../src/test-command.js";
+import {bootFailure, exportsJourney, loadJourney, playerLog, playerLogOffsets, scriptErrors} from "../src/test-command.js";
 
 // A stand-in Player: records requests and answers each with `answer`.
 async function fakePlayer(answer: (request: Record<string, unknown>) => unknown) {
@@ -125,4 +125,25 @@ test("an extension command that threw is found in the Player log", () => {
   assert.deepEqual(scriptErrors(log), ["PXJS7001 [Script.JavaScript] JavaScript execution failed (command:inv.give)" +
     " — RangeError: no item \"lamp\""]);
   assert.deepEqual(scriptErrors("[x] [info] all good\n"), []);
+});
+
+test("a journey on a shared data root reads only the Player log it wrote", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-qa-log-"));
+  try {
+    const logs = join(root, "Game abc", "logs");
+    await mkdir(logs, {recursive: true});
+    const log = join(logs, "PrismatiXPlayer.log");
+    const failed = "[1] [error] [1] [diagnostic] PXJS7001 [Script.JavaScript] JavaScript execution failed (command:a)\n";
+    await writeFile(log, `[0] [info] [1] first journey\n${failed}`);
+    // The second journey starts after the first one's Player exited.
+    const before = await playerLogOffsets(root);
+    await appendFile(log, "[2] [info] [1] second journey: all good\n");
+    const second = await playerLog(root, before);
+    assert.equal(second?.text, "[2] [info] [1] second journey: all good\n");
+    assert.deepEqual(scriptErrors(second?.text ?? ""), [], "the first journey's error is not the second's");
+    assert.equal(scriptErrors((await playerLog(root))?.text ?? "").length, 1, "without offsets the whole log is read");
+    // A log started anew (rotated, shorter than the offset) is read whole.
+    await writeFile(log, failed);
+    assert.equal((await playerLog(root, before))?.text, failed);
+  } finally { await rm(root, {recursive: true, force: true}); }
 });
