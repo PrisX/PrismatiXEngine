@@ -11,7 +11,7 @@
 //   hud       [tplHud.add amount=3]: the hud.corner badge shows 3
 //   effect    [effect tpl-effect-sepia]: the Stage's pixels turn sepia
 //   text-tag  a line with [tpl-text-tag-hop]...[/tpl-text-tag-hop] shows its text
-//   screen    [tplScreen.ask -> way] opens its screen; a click on its button gives "right"
+//   screen    [tplScreen.ask] puts the next [choice] on its screen; a click on its second option sets way "right"
 //   native    [tplNative.hello name="Aoi" -> greeting] gets the C library's answer
 //
 // Needs a GPU device (the effect needs graphicsTier "gpu-effects"): ctest
@@ -78,7 +78,13 @@ const story = `*start
 [wave]波浪波浪[/wave]之後不動。
 [shake]震動震動[/shake]之後不動。
 [tpl-text-tag-hop]跳跳跳跳[/tpl-text-tag-hop]之後不動。
-[tplScreen.ask -> way]
+[tplScreen.ask]
+[choice]
+- 左
+  [set way = "left"]
+- 右
+  [set way = "right"]
+[endchoice]
 [tplNative.hello name="Aoi" -> greeting]
 結束。
 [end]
@@ -126,9 +132,18 @@ export default async function extensionTemplates(px) {
   }
   const window = (await px.state()).window;
   await writeFile(process.env.PRISMATIX_TEMPLATE_FRAMES + "/text.json", JSON.stringify({window, text}));
-  await px.advanceUntil({modal: "tpl-screen.ask"}, {timeoutMs: 30_000});
-  const asked = (await px.controls("Ask")).map((control) => control.name + "=" + (control.text ?? ""));
-  await px.click("AskRight");
+  await px.advanceUntil({choices: 2}, {timeoutMs: 30_000});
+  await px.waitFor({modal: "tpl-screen.ask", frames: 5}, {timeoutMs: 10_000});
+  // A save made on the screen loads back onto it.
+  await px.save(3);
+  await px.load(3);
+  await px.waitFor({modal: "tpl-screen.ask", choices: 2, frames: 5}, {timeoutMs: 10_000});
+  const askControls = (await px.controls()).filter((control) => control.name.startsWith("Ask"));
+  const asked = askControls.map((control) => control.name + "=" + (control.text ?? ""));
+  // The second option's button, picked with a real click.
+  const right = askControls.filter((control) => control.name === "AskOption" && control.visible)[1];
+  if (right?.rect === undefined) problems.push("screen: no second option on the screen (controls " + asked.join(", ") + ")");
+  else await px.tap(right.rect.x + right.rect.width / 2, right.rect.y + right.rect.height / 2);
   await px.advanceUntil({textContains: "結束"}, {timeoutMs: 30_000});
   const way = await px.variable("way");
   if (way !== "right") problems.push("screen: way is " + JSON.stringify(way) + " (controls " + asked.join(", ") + ")");
@@ -218,13 +233,12 @@ try {
   await rm(join(project, "Story", "main.pxstory.pxids.json"), {force: true});
   prismatix(["ids", project, "--write"]);
   const validated = prismatix(["validate", project]);
-  // Only notes that a call is experimental (the screen's prompt), that the
-  // Starter's unused placeholder pictures are unused and, where no built
-  // Runtime is found next to the CLI (CI), that screens were not checked
-  // against one (PXCLI1042).
+  // Only notes that the Starter's unused placeholder pictures are unused and,
+  // where no built Runtime is found next to the CLI (CI), that screens were
+  // not checked against one (PXCLI1042). No template uses an experimental call.
   const warnings = [...`${validated.stdout}\n${validated.stderr}`.matchAll(/^warning (PX[A-Z]+\d+)/gmu)].map((match) => match[1]);
-  assert.deepEqual(warnings.filter((code) => !["PXCLIEXT2005", "PXBUILD1140", "PXCLI1042"].includes(code)), [],
-    `validate warns only about experimental calls and unused pictures:\n${validated.stderr}`);
+  assert.deepEqual(warnings.filter((code) => !["PXBUILD1140", "PXCLI1042"].includes(code)), [],
+    `validate warns only about unused pictures:\n${validated.stderr}`);
 
   // Each extension packs; the native one with a key of its own.
   const packs = join(scratch, "packs");

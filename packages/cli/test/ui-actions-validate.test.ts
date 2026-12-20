@@ -33,11 +33,18 @@ test("a button whose action nothing has is a validate error naming it, with the 
       defaultLocale: "en", resolution: {width: 1280, height: 720}}, null, 2)}\n`);
     await mkdir(join(root, "Story"), {recursive: true});
     await writeFile(join(root, "Story", "main.pxstory"), "*start\nHello.\n[end]\n");
-    const created = run(["extension", "create", "asker", "--template", "screen", "--project", root, "--json"]);
+    const created = run(["extension", "create", "asker", "--template", "command", "--project", root, "--json"]);
     assert.equal(created.status, 0, created.stderr);
-    const manifest = JSON.parse(await readFile(join(root, "Content/Extensions/asker/asker.pxextension"), "utf8")) as
-      {actions: {id: string}[]};
-    const answer = manifest.actions[0]!.id;
+    // An Action of the extension's own, as a screen's buttons run it.
+    const manifestPath = join(root, "Content/Extensions/asker/asker.pxextension");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as {actions: unknown[]};
+    const answer = "asker.answer";
+    manifest.actions = [{id: answer, displayName: "Answer", capabilities: ["runtime"],
+      parameters: [{name: "value", type: "string", required: true}]}];
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    const entry = join(root, "Content/Extensions/asker/main.ts");
+    await writeFile(entry, `${(await readFile(entry, "utf8")).replace("defineCommand}", "defineAction, defineCommand}")}\n` +
+      `defineAction(${JSON.stringify(answer)}, () => {});\n`);
     await mkdir(join(root, "Content/UI"), {recursive: true});
     const lines = [
       `import {Button, Scene} from "@prisx/prismatix-authoring-sdk";`,

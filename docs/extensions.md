@@ -21,7 +21,7 @@ prints a Story line to try it with.
 | `--template` | What it is | Try it in a Story |
 | --- | --- | --- |
 | `command` | a Story command that gives the Story a value back (`result`) | `[var rolled=0]` `[myFx.roll sides=6 -> rolled]` |
-| `screen` | a screen of its own (`ui/Ask.tsx`) that asks the player; `ctx.ui.prompt` waits, a button's Action answers | `[var way=""]` `[myFx.ask -> way]` |
+| `screen` | a screen of its own (`ui/Ask.tsx`) that asks the Story's next choice: its buttons pick the options (`choice.select`), so saves, loads and rollback keep it; stable API only | `[myFx.ask]` then `[choice]` |
 | `hud` | an always-on HUD element in the `hud.corner` slot, fed by UI data it declares (`uiData`) and keeps in saves (`ctx.state`) | `[myFx.add amount=1]` |
 | `effect` | a Stage effect: `effects/<name>.pxeffect` and its HLSL shader (needs `"graphicsTier": "gpu-effects"`; not on the Web) | `[effect my-fx-sepia 1s amount=0.8]` |
 | `text-tag` | a text tag whose glyphs hop in turn, declared in the manifest (no code) | `[my-fx-hop]hop![/my-fx-hop]` |
@@ -58,7 +58,8 @@ is listed under [What an extension cannot do yet](#what-an-extension-cannot-do-y
 | I want to | Use | Example |
 | --- | --- | --- |
 | Add a Story command | `defineCommand` and the manifest's `commands` | `[myFx.greet name="Aoi"]` ([story reference](story-reference.md#extension-commands)) |
-| Ask the player on a screen and put the answer in a Story variable | `ctx.ui.prompt(route)`, `ctx.ui.resolve(value)`, `"result"` | `[inv.present -> presented]` ([runtime README](../runtime-sdk/README.md#prompts-story-flow-and-input-waits-experimental)) |
+| Show a Story choice on a screen of my own | `ctx.ui.showModal(route)` over `dialogue.choices`, buttons with `choice.select` (the `screen` template) | `[myFx.ask]` then `[choice]` |
+| Ask the player on a screen and put the answer in a Story variable | `ctx.ui.prompt(route)`, `ctx.ui.resolve(value)`, `"result"` (experimental) | `[inv.present -> presented]` ([runtime README](../runtime-sdk/README.md#prompts-story-flow-and-input-waits-experimental)) |
 | Send the Story to a label from a command | `ctx.session.jump(label)` / `call` | a calendar event that plays its scene |
 | Wait for one key press or click | `ctx.input.waitFor("advance")` | a "press to continue" minigame |
 | Hear every line as it is shown | `ctx.session.onLine` | a voice or translation bridge |

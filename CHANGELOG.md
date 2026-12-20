@@ -409,8 +409,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - `prismatix extension create <id> --template command|screen|hud|effect|text-tag|native`
   (`--native` for the last) starts a TypeScript extension made for one
   job, which plays as created: a Story command with a result, a screen
-  that asks the player through `ctx.ui.prompt`, an always-on element in
-  the `hud.corner` slot, a Stage effect (`.pxeffect` and HLSL), a text tag,
+  that asks the Story's next `[choice]` (its buttons pick the options, so
+  saves, loads and rollback keep it; stable calls only, so `validate`
+  reports nothing experimental), an always-on element in
+  the `hud.corner` slot, a Stage effect (`.pxeffect` and HLSL; `create`
+  sets `"graphicsTier": "gpu-effects"` when the project has no tier, and
+  names the change when it has another), a text tag,
   or a C library behind a named service with `PxPluginAbi.h` and a
   `CMakeLists.txt` that builds it into `native/<platform>/` on Windows,
   Linux and macOS. Labels and words in zh-TW, zh-CN, ja and en. ctest

@@ -70,13 +70,13 @@ test("every purpose template is created, registered, validated and packed", asyn
     assert.equal(nativeTemplateLibrary("my-native", "win32-x64"), "native/win32-x64/my_native.dll");
     assert.equal(nativeTemplateLibrary("my-native", "linux-arm64"), "native/linux-arm64/libmy_native.so");
 
-    // validate: the screen's prompt is experimental (PXCLIEXT2005); nothing
-    // else, but that screens were not checked against a Player where no
-    // built Runtime is found (PXCLI1042, as on CI).
+    // validate: no template uses an experimental call (PXCLIEXT2005); nothing
+    // is reported but that screens were not checked against a Player where
+    // no built Runtime is found (PXCLI1042, as on CI).
     const validated = run(["validate", root]);
     assert.equal(validated.status, 0, validated.stderr);
     const warnings = [...validated.stderr.matchAll(/^warning (PX[A-Z]+\d+)/gmu)].map((match) => match[1]);
-    assert.deepEqual(warnings.filter((code) => code !== "PXCLIEXT2005" && code !== "PXCLI1042"), [], validated.stderr);
+    assert.deepEqual(warnings.filter((code) => code !== "PXCLI1042"), [], validated.stderr);
 
     const packs = join(root, "packs");
     for (const template of EXTENSION_TEMPLATES.filter((name) => name !== "native")) {
@@ -93,6 +93,37 @@ test("every purpose template is created, registered, validated and packed", asyn
     assert.match(packed.stderr, /none of their files exist; build them first/u);
     assert.deepEqual((await readdir(packs)).filter((name) => name.endsWith(".pxext")).sort(),
       EXTENSION_TEMPLATES.filter((name) => name !== "native").map((template) => `me-my-${template}-1.0.0.pxext`).sort());
+  } finally {
+    await rm(root, {recursive: true, force: true});
+  }
+});
+
+test("the effect template sets the GPU-effects tier a project has not chosen, and names one it has", async () => {
+  const root = await mkdtemp(join(tmpdir(), "prismatix-templates-"));
+  try {
+    const manifest = (tier?: string) => `${JSON.stringify({name: "Fx", id: "fx", defaultLocale: "en",
+      resolution: {width: 1280, height: 720}, ...(tier === undefined ? {} : {graphicsTier: tier})}, null, 2)}\n`;
+    await writeFile(join(root, "prismatix.json"), manifest());
+    await mkdir(join(root, "Story"), {recursive: true});
+    await writeFile(join(root, "Story", "main.pxstory"), "*start\nHello.\n[effect fx-one-sepia 1s amount=0.8]\n[end]\n");
+    const created = run(["extension", "create", "fx-one", "--template", "effect", "--project", root, "--json"]);
+    assert.equal(created.status, 0, created.stderr);
+    const result = JSON.parse(created.stdout) as {updated: string[]; notes: string[]};
+    assert.ok(result.updated.includes("prismatix.json"));
+    assert.match(result.notes[0]!, /Set "graphicsTier": "gpu-effects"/u);
+    const settings = JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as Record<string, unknown>;
+    assert.equal(settings.graphicsTier, "gpu-effects");
+    assert.equal(settings.name, "Fx");
+    const validated = run(["validate", root]);
+    assert.equal(validated.status, 0, validated.stderr);
+    assert.doesNotMatch(validated.stderr, /PXBUILD1020/u);
+    // A tier the author chose is theirs: the note says what to change.
+    await writeFile(join(root, "prismatix.json"), manifest("basic"));
+    const basic = run(["extension", "create", "fx-two", "--template", "effect", "--project", root, "--json"]);
+    assert.equal(basic.status, 0, basic.stderr);
+    assert.match((JSON.parse(basic.stdout) as {notes: string[]}).notes[0]!, /"basic": change it to "gpu-effects".*PXBUILD1020/u);
+    assert.equal((JSON.parse(await readFile(join(root, "prismatix.json"), "utf8")) as Record<string, unknown>).graphicsTier,
+      "basic");
   } finally {
     await rm(root, {recursive: true, force: true});
   }

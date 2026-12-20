@@ -252,6 +252,23 @@ export function registerText(text: string, manifestPath: string): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
+/**
+ * The project manifest text with a top-level `"graphicsTier": "gpu-effects"`
+ * (an `effect` template's shader needs it), keeping the rest as written; the
+ * text unchanged when the project already chose a tier.
+ */
+export function gpuEffectsText(text: string): string {
+  const value = JSON.parse(text) as Json;
+  if (value.graphicsTier !== undefined) return text;
+  const close = text.lastIndexOf("}");
+  const body = text.slice(0, close).replace(/\s*$/u, "");
+  const patched = `${body}${body.endsWith("{") ? "" : ","}\n  "graphicsTier": "gpu-effects"\n}${text.slice(close + 1)}`;
+  try {
+    if ((JSON.parse(patched) as Json).graphicsTier === "gpu-effects") return patched;
+  } catch { /* fall back to a full rewrite below */ }
+  return `${JSON.stringify({...value, graphicsTier: "gpu-effects"}, null, 2)}\n`;
+}
+
 export async function projectManifest(root: string): Promise<string> {
   for (const name of ["prismatix.json", "project.pxproject"])
     if (existsSync(join(root, name))) return name;
@@ -477,6 +494,20 @@ export async function createExtension(root: string, id: string, options: {
     updated.push(projectFile);
   } else if (options.register === false)
     notes.push(`Not registered: add "${manifestPath}" to ${projectFile} "extensions" to load it.`);
+  // A Stage effect's shader runs only on the GPU-effects tier: a registered
+  // effect sets it when the project has not chosen one, and says so.
+  if (template === "effect" && options.register !== false) {
+    const text = await readFile(join(root, projectFile), "utf8");
+    const tier = (JSON.parse(text) as Json).graphicsTier;
+    if (tier === undefined) {
+      await writeFile(join(root, projectFile), gpuEffectsText(text), "utf8");
+      if (!updated.includes(projectFile)) updated.push(projectFile);
+      notes.unshift(`Set "graphicsTier": "gpu-effects" in ${projectFile}: custom Stage effects need it (the Web Players have no custom effects).`);
+    } else if (tier !== "gpu-effects") {
+      notes.unshift(`${projectFile} has "graphicsTier": ${JSON.stringify(tier)}: change it to "gpu-effects" or the build stops ` +
+        "with PXBUILD1020 (custom Stage effects need it).");
+    }
+  }
   const created = files.map(([path]) => path);
   if (studio !== undefined && typescript) {
     const built = await buildStudioSide(root, {manifestPath, manifest});
