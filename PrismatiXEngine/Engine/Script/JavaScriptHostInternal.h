@@ -744,6 +744,9 @@ public:
     std::unordered_set<std::string> capabilities;
     // The manifest's net.origins: where ctx.net.fetch may go ("net").
     std::vector<std::string> netOrigins;
+    // The manifest's data files (data[]) the game does not have: ctx.assets
+    // reads each one's declared default instead (PXJS7002), by path.
+    std::unordered_map<std::string, std::string> dataDefaults;
     bool isExtensionRealm = false;
     bool ownsRegistrations = true;
     ScriptHost* eventRoot = nullptr;

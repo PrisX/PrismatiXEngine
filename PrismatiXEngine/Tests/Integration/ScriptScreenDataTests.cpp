@@ -1,12 +1,20 @@
 // ctx.ui.setData: an extension publishes data the project's screens bind
 // to, under "ext." only, live (never journaled), defining a path on its
-// first write and updating it after.
+// first write and updating it after. The paths its manifest declares
+// (uiData) hold their type's empty value until it does, and a declared data
+// file the game lacks reads as its default, with one warning (PXJS7002).
+#include "Engine/Diagnostics/Diagnostic.h"
+#include "Engine/IO/VFS.h"
 #include "Engine/Script/ScriptHost.h"
 #include "Engine/UI/GalgameUI.h"
 #include "Tests/TestSupport/TestHarness.h"
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -115,6 +123,69 @@ int main() {
             if (!refused) throw new Error("an empty route is refused");
         )js", "screen-overlay.js"), "defineOverlay reaches the host");
         suite.Expect(declared == "phone", "the route reaches the Player", declared);
+    });
+
+    suite.Run("declared ui data is empty until published; a missing data file reads as its default", [&] {
+        px::test::TempDirectory temp("script-screen-data-defaults");
+        const auto folder = temp.path / "Extensions" / "glossary";
+        std::filesystem::create_directories(folder);
+        std::ofstream(folder / "main.js") << R"js(
+            const text = Engine.ResourceExists("Content/Glossary/glossary.json")
+                ? Engine.ReadResourceText("Content/Glossary/glossary.json") : "absent";
+            Engine.SetUiData("ext.glossary.read", text);
+            Engine.SetUiData("ext.glossary.heading", "用語集");
+        )js";
+        std::ofstream(folder / "glossary.pxextension")
+            << R"({"format":"PrismatiXExtension","schemaRevision":1,"language":"javascript","id":"glossary",)"
+            << R"("version":"1.0.0","requiredEngineVersion":"^0.1.0","entry":"main.js","capabilities":["runtime","ui"],)"
+            << R"("commands":[],"actions":[],"uiData":{"ext.glossary.heading":{"type":"string"},)"
+            << R"("ext.glossary.count":{"type":"integer"},"ext.glossary.share":{"type":"number"},)"
+            << R"("ext.glossary.open":{"type":"boolean"},"ext.glossary.entries":{"type":"list"},)"
+            << R"("ext.glossary.entry":{"type":"object"},"ext.glossary.read":{"type":"string"},)"
+            << R"("other.path":{"type":"string"}},"data":[{"path":"Content/Glossary/glossary.json",)"
+            << R"("default":{"entries":[]}},{"path":"Content/Glossary/present.json","default":{}}]})";
+        std::filesystem::create_directories(temp.path / "Content" / "Glossary");
+        std::ofstream(temp.path / "Content" / "Glossary" / "present.json") << "{}";
+        px::io::VFS vfs;
+        vfs.MountDirectory(temp.path.string());
+        px::ui::GalgameUI screens;
+        auto services = ScreenServices(screens);
+        services.vfs = &vfs;
+        // Its count is published before it loads (a save restored, a reload):
+        // the declared empty value never replaces it.
+        (void)screens.DefineUiData("ext.glossary.count", px::Variant(std::int64_t{7}));
+        std::vector<px::diag::Diagnostic> emitted;
+        px::diag::Global().SetListener([&emitted](const px::diag::Diagnostic& item) { emitted.push_back(item); });
+        px::script::ScriptHost host(services);
+        const bool loaded = host.LoadExtensionManifest("Extensions/glossary/glossary.pxextension");
+        px::diag::Global().SetListener({});
+        suite.Require(loaded, "the extension loads without its data file");
+        suite.Expect(Text(screens, "ext.glossary.read") == R"({"entries":[]})",
+                     "the missing file exists and reads as its declared default", Text(screens, "ext.glossary.read"));
+        const auto count = screens.ReadUiData("ext.glossary.count");
+        const auto* counted = count ? count.Value().TryGet<std::int64_t>() : nullptr;
+        suite.Expect(Text(screens, "ext.glossary.heading") == "用語集" && counted && *counted == 7,
+                     "what it publishes, and what was there before it loaded, are kept", "");
+        const auto type = [&](const std::string& path) {
+            const auto value = screens.ReadUiData(path);
+            return value ? value.Value().Type() : px::VariantType::Null;
+        };
+        suite.Expect(type("ext.glossary.share") == px::VariantType::Number &&
+                         type("ext.glossary.open") == px::VariantType::Bool &&
+                         type("ext.glossary.entries") == px::VariantType::Array &&
+                         type("ext.glossary.entry") == px::VariantType::Object,
+                     "each declared path it has not published holds its type's empty value", "");
+        suite.Expect(!screens.HasUiData("other.path"), "a declaration outside ext. defines nothing", "");
+        const auto warnings = std::ranges::count_if(emitted, [](const px::diag::Diagnostic& item) {
+            return item.code == "PXJS7002";
+        });
+        const auto warning = std::ranges::find_if(emitted, [](const px::diag::Diagnostic& item) {
+            return item.code == "PXJS7002";
+        });
+        suite.Expect(warnings == 1 && warning->severity == px::diag::Severity::Warning &&
+                         warning->message.find("Content/Glossary/glossary.json") != std::string::npos,
+                     "one warning names the missing file; the present one is not reported",
+                     std::to_string(warnings));
     });
 
     suite.Run("a host without screens answers false", [&] {

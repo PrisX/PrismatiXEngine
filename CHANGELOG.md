@@ -274,6 +274,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.
+- An extension whose declared data file the game lacks no longer stops the
+  Player: the file reads as its declared `default` (`ctx.assets.exists` is
+  true, `readText` returns it) with one warning, `PXJS7002`, and every
+  `uiData` path it declares holds its type's empty value until it publishes
+  one, so a screen bound to it shows that instead of failing on `PXUI2116`
+  (which closed the Player and the QA connection with it).
 - The startup screen new projects start with (and the Starter's) is the
   logo drawn in time with the startup chime it now plays, on pure black
   with nothing but the logo's own parts: the X in two pen strokes on the

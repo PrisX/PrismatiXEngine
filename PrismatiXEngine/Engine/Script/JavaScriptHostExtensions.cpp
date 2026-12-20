@@ -10,6 +10,17 @@ namespace px::script {
 
 namespace {
 
+// The empty value of a uiData type: what a bound screen shows before the
+// extension publishes the path.
+Variant UiDataDefault(const std::string& type) {
+    if (type == "boolean") return Variant(false);
+    if (type == "number") return Variant(0.0);
+    if (type == "integer") return Variant(std::int64_t{0});
+    if (type == "list") return Variant(VariantArray{});
+    if (type == "object") return Variant(VariantObject{});
+    return Variant(std::string{});
+}
+
 std::string Lower(std::string value) {
     std::ranges::transform(value, value.begin(), [](const unsigned char character) {
         return static_cast<char>(std::tolower(character));
@@ -883,6 +894,30 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
             }
         }
 
+        // The UI data it publishes (uiData): each path is defined with its
+        // type's empty value until the extension sets it, so a screen bound
+        // to one shows that instead of failing (PXUI2116) when the extension
+        // has nothing to publish yet, such as without its data file.
+        std::vector<std::pair<std::string, Variant>> uiDataDefaults;
+        if (const auto uiData = json.find("uiData"); uiData != json.end() && uiData->is_object()) {
+            for (const auto& [path, declared] : uiData->items()) {
+                if (!path.starts_with("ext.") || path.size() <= 4 || path.size() > 256 || !declared.is_object())
+                    continue;
+                uiDataDefaults.emplace_back(path, UiDataDefault(declared.value("type", std::string{})));
+            }
+        }
+        // The data files it reads (data[]) that the game lacks: it reads the
+        // declared default instead and carries on, with one warning each.
+        std::unordered_map<std::string, std::string> dataDefaults;
+        if (const auto data = json.find("data"); data != json.end() && data->is_array()) {
+            for (const auto& file : *data) {
+                if (!file.is_object() || !file.contains("default")) continue;
+                const auto path = file.value("path", std::string{});
+                if (path.empty() || !SafeRelativePath(path) || m_impl->services.vfs->Exists(path)) continue;
+                dataDefaults.emplace(path, file.at("default").dump());
+            }
+        }
+
         vn::CommandRegistry stagedCommands;
         for (const auto& descriptor : commands) {
             const Status status = stagedCommands.Register(descriptor);
@@ -912,6 +947,17 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
         stagedActionIds = actionIds;
         m_impl->declaredCommands.insert(commandIds.begin(), commandIds.end());
         m_impl->declaredActions.insert(actionIds.begin(), actionIds.end());
+        for (const auto& [path, document] : dataDefaults) {
+            auto warning = ScriptDiagnostic(
+                "PXJS7002", "extension data file is missing: " + path,
+                id + " reads " + path + ", which this game does not have; it carries on with the file's "
+                "declared default. Write the file (prismatix extension data --init) and ship its folder "
+                "(resourceIncludes)",
+                manifestPath);
+            warning.severity = diag::Severity::Warning;
+            diag::Emit(std::move(warning));
+            m_impl->dataDefaults.insert_or_assign(path, document);
+        }
         m_impl->activeExtension = id;
         const std::string scriptPath = *resolvedEntry;
         const bool loaded = RunModuleFile(scriptPath);
@@ -937,6 +983,12 @@ bool ScriptHost::LoadExtensionManifestIntoCurrentRealm(
         if (const Status tagged = text::GlyphEffectRegistry::Global().ReplaceSource(id, std::move(textTags));
             !tagged)
             throw std::invalid_argument(diag::Describe(tagged.Diagnostics().front()));
+        if (m_impl->services.setUiData) {
+            for (const auto& [path, value] : uiDataDefaults) {
+                if (m_impl->services.readUiData && m_impl->services.readUiData(path)) continue;
+                (void)m_impl->services.setUiData(path, value);
+            }
+        }
         return true;
     } catch (const std::exception& error) {
         m_impl->activeExtension.clear();

@@ -474,14 +474,19 @@ JSValue ScriptHost::Impl::RuntimeOperationLive(
         if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
         if (!StringArgument(count, values, 0, first))
             return JS_ThrowTypeError(context, "ResourceExists requires a path");
-        return JS_NewBool(context, services.vfs->Exists(first));
+        return JS_NewBool(context, services.vfs->Exists(first) || dataDefaults.contains(first));
     }
     if (operation == "resource.readText") {
         if (!services.vfs) return JS_ThrowInternalError(context, "VFS is unavailable");
         if (!StringArgument(count, values, 0, first))
             return JS_ThrowTypeError(context, "ReadResourceText requires a path");
         const auto text = services.vfs->ReadText(first);
-        if (!text) return JS_ThrowReferenceError(context, "resource was not found: %s", first.c_str());
+        if (!text) {
+            // A declared data file the game lacks reads as its default (PXJS7002).
+            if (const auto declared = dataDefaults.find(first); declared != dataDefaults.end())
+                return JS_NewStringLen(context, declared->second.data(), declared->second.size());
+            return JS_ThrowReferenceError(context, "resource was not found: %s", first.c_str());
+        }
         return JS_NewStringLen(context, text->data(), text->size());
     }
     if (operation == "resource.readBytes") {

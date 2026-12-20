@@ -195,6 +195,10 @@ the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
   the Studio can offer them in its binding pickers.
 - `fields` on a path that is not a list, or a path declared inside an
   object or list path, is `PXSDKSEM1145`. Experimental.
+- Until the extension publishes a declared path, the Player and the
+  Previews hold its type's empty value there (`""`, `0`, `false`, an empty
+  list or object), so a screen bound to it shows that rather than failing
+  (`PXUI2116`).
 
 ## Data files
 
@@ -223,6 +227,10 @@ records are with `optionsFrom`, and an editor offers them as a list:
 - `dataFieldOptions(optionsFrom, document)` from the authoring SDK gives
   the choices (`{value, label}`) a file offers. The Player never checks the
   values. Experimental.
+- A declared file the game does not have (`PXBUILD1145` when building) reads
+  as its `default` at run time: `ctx.assets.exists` is true and
+  `ctx.assets.readText` returns the default, and the Player reports it once
+  as a warning (`PXJS7002`) and carries on.
 
 ## The network
 
