@@ -27,6 +27,7 @@ import {
 
 import {
   addExtension,
+  dataSummary,
   describeSummary,
   fetchExtensionPackage,
   outdatedExtensions,
@@ -151,6 +152,8 @@ export async function extensionSharingCommand(root: string | undefined, options:
       ...(fetched.contents.metadata!.displayNames === undefined ? {} : {displayNames: fetched.contents.metadata!.displayNames}),
       ...(fetched.contents.metadata!.descriptions === undefined ? {} : {descriptions: fetched.contents.metadata!.descriptions}),
       ...(studio === undefined ? {} : {studio}),
+      ...(manifest.uiData === undefined ? {} : {uiData: manifest.uiData}),
+      ...(manifest.data === undefined ? {} : {data: dataSummary(manifest.data)}),
       ...(manifest.native === undefined ? {} : {native: manifest.native, platforms: manifestPlatforms(manifest)})};
     return {status: 0, text: machine ? json({...value, metadata: fetched.contents.metadata, files: [...fetched.contents.files.keys()]})
       : `${summary === undefined ? JSON.stringify(value, null, 2) : describeSummary(summary)}\n` +

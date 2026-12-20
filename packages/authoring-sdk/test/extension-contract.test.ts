@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {dataFieldOptions, dataOptionsProblems, ENGINE_VERSION, extensionApiAcceptance, extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
+import {dataFieldOptions, dataFieldTexts, dataOptionsProblems, ENGINE_VERSION, extensionApiAcceptance, extensionBundleEntry, extensionTypeDeclarations, extensionUsesTypeScript, stockUiSlots, uiSlotPattern,
   validateDocument} from "../src/index.js";
 import type {ExtensionManifest} from "../src/index.js";
 
@@ -207,6 +207,31 @@ test("uiData declares the paths screens bind; only a list has item fields", () =
   assert.ok(codes({"ext.phone.owner": {type: "object"}, "ext.phone.owner.name": {type: "string"}}).includes("PXSDKSEM1145"));
   assert.equal(check({"phone.unread": {type: "integer"}}).valid, false, "outside ext.");
   assert.equal(check({"ext.phone.unread": {type: "date"}}).valid, false, "unknown type");
+  // A path's description in each editor language, like displayNames.
+  const described = check({"ext.phone.unread": {type: "integer", description: "Unread messages",
+    descriptions: {"zh-TW": "未讀訊息", "zh-CN": "未读消息", ja: "未読メッセージ", en: "Unread messages"}}});
+  assert.equal(described.valid, true, JSON.stringify(described.diagnostics));
+  assert.equal(check({"ext.phone.unread": {type: "integer", descriptions: {fr: "Non lus"}}}).valid, false, "only the editor languages");
+  assert.equal(check({"ext.phone.unread": {type: "integer", descriptions: {ja: ""}}}).valid, false, "no empty text");
+});
+
+test("a data file's fields say what an editor shows, also in each editor language", () => {
+  const file = {path: "Content/Phone/phone.json", default: {contacts: []}, schema: {type: "object", title: "Phone",
+    properties: {contacts: {type: "array", title: "Contacts", labels: {"zh-TW": "聯絡人", "zh-CN": "联系人", ja: "連絡先", en: "Contacts"},
+      items: {type: "object", properties: {id: {type: "string"}, name: {type: "string", description: "Shown in the list",
+        descriptions: {ja: "一覧に表示される名前", en: "Shown in the list"}}}}}}}};
+  assert.deepEqual(dataFieldTexts(file), [
+    {pointer: "", title: "Phone"},
+    {pointer: "/properties/contacts", title: "Contacts", labels: {"zh-TW": "聯絡人", "zh-CN": "联系人", ja: "連絡先", en: "Contacts"}},
+    {pointer: "/properties/contacts/items/properties/name", description: "Shown in the list",
+      descriptions: {ja: "一覧に表示される名前", en: "Shown in the list"}}]);
+  assert.equal(validateDocument("extension", manifest({data: [file]} as never)).valid, true);
+  const problems = (name: unknown) => validateDocument("extension", manifest({data: [{...file, schema: {type: "object",
+    properties: {name}}}]} as never)).diagnostics.map((item) => `${item.code} ${item.details ?? ""}`);
+  assert.deepEqual(problems({type: "string", labels: {fr: "Nom"}}), ["PXSDKSEM1149 /data/0/schema/properties/name/labels/fr"]);
+  assert.deepEqual(problems({type: "string", descriptions: "Name"}), ["PXSDKSEM1149 /data/0/schema/properties/name/descriptions"]);
+  assert.deepEqual(problems({type: "string", labels: {en: ""}, title: ""}),
+    ["PXSDKSEM1149 /data/0/schema/properties/name/title", "PXSDKSEM1149 /data/0/schema/properties/name/labels/en"]);
 });
 
 test("extensionApiAcceptance says whether this engine runs an API line", () => {

@@ -274,6 +274,13 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - A locale's translated-line keys (`story-<id>`) are no longer published
   as screen strings, so the Player, the QA Player and both Previews stop
   logging a false `PXUI2102` for each of them.
+- Extension manifests give a `uiData` path's description, and a data file
+  field's label and description, in each editor language (`descriptions`
+  on a `uiData` path; `labels` and `descriptions` beside `title` and
+  `description` on a field's node in a `data` schema), like `displayNames`;
+  `validate` checks the field texts (`PXSDKSEM1149`). `extension inspect
+  --json` returns them (`uiData`, and `data` with each file's `fields`),
+  with or without `--project`; `dataFieldTexts` in the authoring SDK.
 - An extension whose declared data file the game lacks no longer stops the
   Player: the file reads as its declared `default` (`ctx.assets.exists` is
   true, `readText` returns it) with one warning, `PXJS7002`, and every

@@ -21,6 +21,7 @@ import {pipeline} from "node:stream/promises";
 
 import {
   compareSemVer,
+  dataFieldTexts,
   ENGINE_VERSION,
   engineSatisfiesRange,
   extensionApiAcceptance,
@@ -42,6 +43,9 @@ import {
   readExtensionPackage,
   validateDocument,
   type AuthoringDiagnostic,
+  type ExtensionDataFieldText,
+  type ExtensionDataFile,
+  type ExtensionLocalizedText,
   type ExtensionManifest,
   type ExtensionNativePack,
   type ExtensionSide,
@@ -531,7 +535,32 @@ export interface PackageSummary {
   readonly netPlatforms?: readonly string[];
   /** The UI data it publishes for screens to bind (the manifest's uiData), by path. */
   readonly uiData?: Readonly<Record<string, {readonly type: string; readonly fields?: readonly string[];
-    readonly description?: string}>>;
+    readonly description?: string; readonly descriptions?: ExtensionLocalizedText}>>;
+  /**
+   * The data files it reads (the manifest's data): each one's path, name and
+   * description (also per editor language), and what an editor shows for
+   * its fields.
+   */
+  readonly data?: readonly ExtensionDataSummary[];
+}
+
+export interface ExtensionDataSummary {
+  readonly path: string;
+  readonly displayName?: string;
+  readonly labels?: ExtensionLocalizedText;
+  readonly description?: string;
+  readonly descriptions?: ExtensionLocalizedText;
+  readonly fields: readonly ExtensionDataFieldText[];
+}
+
+/** What `inspect` says about an extension's data files. */
+export function dataSummary(files: readonly ExtensionDataFile[]): readonly ExtensionDataSummary[] {
+  return files.map((file) => ({path: file.path,
+    ...(file.displayName === undefined ? {} : {displayName: file.displayName}),
+    ...(file.labels === undefined ? {} : {labels: file.labels as ExtensionLocalizedText}),
+    ...(file.description === undefined ? {} : {description: file.description}),
+    ...(file.descriptions === undefined ? {} : {descriptions: file.descriptions as ExtensionLocalizedText}),
+    fields: dataFieldTexts(file)}));
 }
 
 function installFolder(id: string): string {
@@ -571,6 +600,7 @@ export async function summarizePackage(root: string, fetched: FetchedPackage, en
     capabilities: manifest.capabilities ?? [], commands: (manifest.commands ?? []).map((item) => item.id),
     ...(manifest.net === undefined ? {} : {netOrigins: manifest.net.origins, netPlatforms}),
     ...(manifest.uiData === undefined ? {} : {uiData: manifest.uiData}),
+    ...(manifest.data === undefined ? {} : {data: dataSummary(manifest.data)}),
     ...(manifest.slots === undefined ? {} : {slots: manifest.slots.map((entry) => entry.slot)}),
     actions: (manifest.actions ?? []).map((item) => item.id),
     sides: extensionSides(manifest), ...(studio === undefined ? {} : {studio}),

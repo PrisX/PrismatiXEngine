@@ -309,6 +309,8 @@ export interface ExtensionUiDataEntry {
   /** A list's item fields, bound as `item.<field>`. */
   readonly fields?: readonly string[];
   readonly description?: string;
+  /** Its description in each editor language. */
+  readonly descriptions?: ExtensionLocalizedText;
 }
 
 export interface ExtensionManifest {

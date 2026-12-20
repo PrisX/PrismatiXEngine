@@ -8,7 +8,7 @@ import {nativeJsonValueValid, nativeUiValueType} from "./ui-value.js";
 import {jsonPointerSpans} from "./json-source-spans.js";
 import {textTagProblems} from "./text-tags.js";
 import {storyCommandSchema} from "./story-command-schema.js";
-import {dataOptionsProblems} from "./extension-data-options.js";
+import {dataFieldTextProblems, dataOptionsProblems} from "./extension-data-options.js";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -921,6 +921,9 @@ export function validateSemantics(contractId: string, value: unknown, path?: str
       // Fields chosen from another file's records (optionsFrom in a data schema).
       for (const [pointer, message] of dataOptionsProblems(objects(root.data) as unknown as readonly ExtensionDataFile[]))
         diagnostics.push(issue("PXSDKSEM1148", `Extension data: ${message}`, path, pointer));
+      // What editors show for its fields: title and description, and per editor language.
+      for (const [pointer, message] of dataFieldTextProblems(objects(root.data) as unknown as readonly ExtensionDataFile[]))
+        diagnostics.push(issue("PXSDKSEM1149", `Extension data field text: ${message}`, path, pointer));
       // A tag named like a Story command: a line opening with it would be read as the command.
       const commandNames = new Set(storyCommandSchema().map((command) => command.name));
       for (const [index, tag] of objects(root.textTags).entries())

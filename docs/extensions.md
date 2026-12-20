@@ -178,7 +178,8 @@ the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
 
 ```json
 "uiData": {
-  "ext.phone.unread": {"type": "integer", "description": "Unread messages"},
+  "ext.phone.unread": {"type": "integer", "description": "Unread messages",
+    "descriptions": {"zh-TW": "未讀訊息", "zh-CN": "未读消息", "ja": "未読メッセージ", "en": "Unread messages"}},
   "ext.phone.owner": {"type": "object"},
   "ext.phone.messages": {"type": "list", "fields": ["id", "sender", "body"]}
 }
@@ -192,7 +193,9 @@ the Player's own data (`{ext.phone.unread}`). Declare it in the manifest and
   is an item field a list does not list (`PXBUILD1102`). Names nobody
   declares are not checked.
 - `prismatix extension inspect` shows the paths (`uiData` in `--json`), so
-  the Studio can offer them in its binding pickers.
+  the Studio can offer them in its binding pickers. `descriptions` gives a
+  path's description in each editor language (`zh-TW`, `zh-CN`, `ja`, `en`),
+  like `displayNames`.
 - `fields` on a path that is not a list, or a path declared inside an
   object or list path, is `PXSDKSEM1145`. Experimental.
 - Until the extension publishes a declared path, the Player and the
@@ -227,6 +230,16 @@ records are with `optionsFrom`, and an editor offers them as a list:
 - `dataFieldOptions(optionsFrom, document)` from the authoring SDK gives
   the choices (`{value, label}`) a file offers. The Player never checks the
   values. Experimental.
+- What an editor shows for a field is on its node in `schema`: JSON
+  Schema's `title` and `description`, and `labels` and `descriptions` with
+  the same words in each editor language (`zh-TW`, `zh-CN`, `ja`, `en`);
+  `validate` checks them (`PXSDKSEM1149`). The file's own `displayName` and
+  `description` take `labels` and `descriptions` the same way.
+  `extension inspect --json` lists each file as `data: [{path, displayName,
+  labels, description, descriptions, fields}]`, a field as `{pointer,
+  title, labels, description, descriptions}` (the pointer is to its node
+  below `schema`); `dataFieldTexts(file)` in the authoring SDK gives the
+  same fields.
 - A declared file the game does not have (`PXBUILD1145` when building) reads
   as its `default` at run time: `ctx.assets.exists` is true and
   `ctx.assets.readText` returns the default, and the Player reports it once

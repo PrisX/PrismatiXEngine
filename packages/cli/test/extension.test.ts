@@ -535,6 +535,37 @@ test("validate warns once per member when code uses an experimental part of the 
   } finally { await rm(root, {recursive: true, force: true}); }
 });
 
+test("inspect --json gives the UI data and data file texts in each editor language", async () => {
+  const root = await project();
+  try {
+    await createExtension(root, "fx-kit", {commands: ["greet"]});
+    const manifestPath = join(root, "Content/Extensions/fx-kit/fx-kit.pxextension");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+    const unread = {"zh-TW": "未讀訊息", "zh-CN": "未读消息", ja: "未読メッセージ", en: "Unread messages"};
+    const contacts = {"zh-TW": "聯絡人", "zh-CN": "联系人", ja: "連絡先", en: "Contacts"};
+    await writeFile(manifestPath, JSON.stringify({...manifest,
+      capabilities: [...manifest.capabilities as string[], "ui"],
+      uiData: {"ext.fx.unread": {type: "integer", description: "Unread messages", descriptions: unread}},
+      data: [{path: "Content/Fx/fx.json", displayName: "Contacts", labels: contacts, default: {contacts: []},
+        schema: {type: "object", properties: {contacts: {type: "array", title: "Contacts", labels: contacts,
+          items: {type: "object", properties: {name: {type: "string", descriptions: {ja: "名前", en: "Name"}}}}}}}}]}), "utf8");
+    await write(join(root, "Content/Fx/fx.json"), JSON.stringify({contacts: []}));
+    const packed = run(["extension", "pack", "fx-kit", "--owner", "owen", "--output", join(root, "packed"), "--project", root]);
+    assert.equal(packed.status, 0, packed.stderr);
+    // Outside a project and inside one (the summary an install shows).
+    for (const args of [[], ["--project", root]]) {
+      const inspected = run(["extension", "inspect", (JSON.parse(packed.stdout) as {file: string}).file, ...args]);
+      assert.equal(inspected.status, 0, inspected.stderr);
+      const summary = JSON.parse(inspected.stdout) as {uiData?: Record<string, {descriptions?: unknown}>;
+        data?: {path: string; labels?: unknown; fields: unknown[]}[]};
+      assert.deepEqual(summary.uiData?.["ext.fx.unread"]?.descriptions, unread, inspected.stdout);
+      assert.deepEqual(summary.data, [{path: "Content/Fx/fx.json", displayName: "Contacts", labels: contacts, fields: [
+        {pointer: "/properties/contacts", title: "Contacts", labels: contacts},
+        {pointer: "/properties/contacts/items/properties/name", descriptions: {ja: "名前", en: "Name"}}]}]);
+    }
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
+
 test("every export of @prisx/prismatix-runtime says @since which API line it is in", async () => {
   const {ts} = await import("../src/typescript.js");
   const folder = dirname(fileURLToPath(import.meta.resolve("@prisx/prismatix-runtime")));

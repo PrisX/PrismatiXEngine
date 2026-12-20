@@ -2986,6 +2986,9 @@ export const contractSchemas: Readonly<Record<string, object>> = {
               "maxLength": 512,
               "type": "string"
             },
+            "descriptions": {
+              "$ref": "#/$defs/localizedText"
+            },
             "fields": {
               "items": {
                 "maxLength": 64,
