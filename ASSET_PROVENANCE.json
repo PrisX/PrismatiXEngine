@@ -1,7 +1,7 @@
 {
   "format": "PrismatiXAssetProvenance",
   "schemaRevision": 1,
-  "release": "0.1.0-rc.4",
+  "release": "0.1.0-rc.5",
   "assets": [
     {
       "path": "Resources/Fonts/NotoSansTC-Bold.ttf",
