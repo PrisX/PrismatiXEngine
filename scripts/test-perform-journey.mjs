@@ -6,9 +6,9 @@
 //
 //   1. Played through, it lands where its steps say (a push-in, a depth, a roll).
 //   2. Saved while it plays and loaded, it goes on from there to the same end.
-//   3. Rolled back while it plays (to the line before the one on screen), the
-//      camera is back where it was before it; played again, it lands at the
-//      same end.
+//   3. Rolled back while it plays, the line on screen (which the player has
+//      read) shows again with the camera as it was before it; one more step
+//      back is the line before; played again, it lands at the same end.
 //
 //   node scripts/test-perform-journey.mjs --cli packages/cli/dist/src/cli.js
 //     --packager <PrismatiXPackager> --player-qa <PrismatiXPlayerQA>
@@ -120,11 +120,20 @@ export default async function perform(px) {
   await px.load(1);
   await px.sleep(200);
   await px.input("rollback");
-  state = await px.waitUntil((s) => !s.dialogue.text.includes("後") && !s.stage.camera.moving, {timeoutMs: 20_000});
+  state = await px.waitUntil((s) => s.dialogue.text.includes("前") && s.dialogue.finished && !s.stage.camera.moving,
+    {timeoutMs: 20_000});
   await px.sleep(300);
   state = await px.state();
   report.rolledBack = {text: state.dialogue.text, camera: camera(state)};
+  // One more step back: the line before.
+  await px.input("rollback");
+  report.rolledBackAgain = (await at(px, "最初")).dialogue.text;
+  // Rolled back after the performance ended, on the line after it: the line before.
   await px.advanceUntil({textContains: "後"}, {timeoutMs: 30_000});
+  await at(px, "後");
+  await px.input("rollback");
+  report.fromAfter = {text: (await at(px, "前")).dialogue.text, camera: camera(await px.state())};
+  await px.advance();
   report.replayed = camera(await at(px, "後"));
   const {writeFile} = await import("node:fs/promises");
   await writeFile(paths.report, JSON.stringify(report, null, 2));
@@ -182,7 +191,13 @@ try {
   assert.deepEqual(report.saved, report.end, "played on after the save, it lands where it would have");
   assert.ok(report.loading.camera.depths.length === 0, `a load lands inside the performance, before its depth: ${shown}`);
   assert.deepEqual(report.loaded, report.end, "loaded halfway, it goes on to the same end");
-  // 3. Rolled back halfway: the camera before it; played again, the same end.
+  // 3. Rolled back halfway: the line on screen, which the player has read,
+  // with the camera before the performance; one more step back, the line
+  // before; from the line after it, the line on screen during it.
+  assert.ok(report.rolledBack.text.includes("前"), `rolled back halfway, the line shown during it: ${shown}`);
+  assert.ok(report.rolledBackAgain.includes("最初"), `one more step back, the line before: ${shown}`);
+  assert.ok(report.fromAfter.text.includes("前") && report.fromAfter.camera.depths.length === 0,
+    `rolled back from the line after it, the line before it as it was: ${shown}`);
   near(report.rolledBack.camera.zoom, 1, "rolled back, the camera is where it was before");
   near(report.rolledBack.camera.rotation, 0, "rolled back, no roll");
   assert.deepEqual(report.rolledBack.camera.depths, [], `rolled back, no depth: ${shown}`);

@@ -594,6 +594,25 @@ void PlayerApp::EmitStateRestored(const std::string_view reason) {
 }
 
 void PlayerApp::RollbackOneLine() {
+    // Clicked past the line on screen while what follows it plays (a
+    // [perform], a wait, a transition): back to that line, which the player
+    // has read, with the stage as it was when it showed. Not after a picked
+    // choice (back to the choice) or a line that goes on by itself.
+    if (!m_rollback.empty()) {
+        const std::size_t newest = m_rollback.size() - 1;
+        const auto& step = m_rollback[newest];
+        const vn::BacklogEntry* line = m_session->Backlog().Find(step.backlogSequence);
+        const auto state = m_session->VM().State();
+        if (!step.flowsOn && line && !line->isChoice && state != vn::VMState::WaitingClick &&
+            state != vn::VMState::WaitingChoice && state != vn::VMState::Finished) {
+            const auto shown = m_rollback.Snapshot(newest);
+            if (shown && (shown->vm.pc != m_session->VM().ProgramCounter() ||
+                          shown->vm.scriptPath != m_session->VM().CurrentScript())) {
+                (void)ApplyRollback(newest);
+                return;
+            }
+        }
+    }
     // The newest entry is the step on screen; an [nw] line and what it
     // flowed into are one step (RollbackHistory).
     const auto target = m_rollback.StepBackTarget();
