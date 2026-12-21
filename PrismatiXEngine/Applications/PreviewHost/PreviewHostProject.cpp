@@ -382,9 +382,9 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
     }
     // Controls without a font of their own: the project's UI font, or the
     // locale's first font, as in the Player.
-    const auto settings = project.find("settings");
+    const auto projectSettings = project.find("settings");
     (void)m_hud.SetDefaultFont(px::preview::ProjectUiFont(
-        settings != project.end() ? settings->dump() : std::string{}, fonts,
+        projectSettings != project.end() ? projectSettings->dump() : std::string{}, fonts,
         [&runtime](const std::string& path) { return runtime->VFS().Exists(path); }));
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
     m_hud.SetStockTextLocale(locale);
