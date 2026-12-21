@@ -942,6 +942,14 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   show the unmodified logo or "Made with PrismatiX"; forks take another
   name and logo.
 
+## [0.1.0-rc.6] - 2026-12-21
+
+A sixth release candidate on GitHub only, for testing PrismatiX Studio's
+installers and building the official extension packs against; not published
+to npm and not for making games. It contains what [Unreleased] lists above,
+as of its tag. Its notes are
+[docs/releases/0.1.0-rc.6.md](docs/releases/0.1.0-rc.6.md).
+
 ## [0.1.0-rc.5] - 2026-12-21
 
 A fifth release candidate on GitHub only, for testing PrismatiX Studio's
