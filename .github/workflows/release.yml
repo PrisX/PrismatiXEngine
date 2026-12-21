@@ -3,13 +3,14 @@ name: Release
 # Pushing a tag vX.Y.Z (matching every package version) builds and tests the
 # native runtime on each release platform (Windows x64 and Arm64, Linux x64
 # and arm64, macOS Intel and Apple silicon; stripped on Linux and macOS, with
-# the symbols kept as a release asset) and the Web Player (both renderers, on
-# Linux), assembles the npm packages (@prisx/prismatix-native-<platform>-<arch> per
+# the symbols kept as a release asset), the Web Player (both renderers, on
+# Linux) and the WASM Preview the Studio installs (on Linux), assembles the npm packages (@prisx/prismatix-native-<platform>-<arch> per
 # platform, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk,
 # @prisx/prismatix-runtime and @prisx/prismatix-cli, whose optionalDependencies name the
 # native packages), re-runs the clean-install author journey from those exact
 # tarballs on each platform, creates a draft GitHub Release with the assets
-# and SHA256SUMS, and then, after approval in the `release` environment,
+# (the WASM Preview as prismatix-wasm-preview-<version>.tgz, its contract
+# checked against the version and commit) and SHA256SUMS, and then, after approval in the `release` environment,
 # publishes to npm in dependency order and makes the release public.
 #
 # A pre-release tag (vX.Y.Z-rc.N: a version with a `-` suffix) builds, tests
@@ -255,9 +256,61 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The Preview the Studio draws a project in: RuntimeCore in WebAssembly,
+  # built at the release commit, so its preview-contract.json names this
+  # version and commit. Compiled cold, like every release binary.
+  wasm-preview:
+    name: WASM Preview
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: recursive
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Install pinned Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 6.0.5
+          "$RUNNER_TEMP/emsdk/emsdk" activate 6.0.5
+      - name: Compile C++ Runtime + QuickJS into WASM
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B out/release/wasm-preview-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DPRISMATIX_BUILD_WASM_PREVIEW=ON \
+            -DPRISMATIX_WARNINGS_AS_ERRORS=ON
+          cmake --build out/release/wasm-preview-build --target PrismatiXPreviewWasm --parallel 4
+      - uses: ./.github/actions/setup-js
+        with:
+          cache-write: "false"
+      - name: Check the Preview and lay it out as the Studio takes it
+        run: |
+          module="$(find out/release/wasm-preview-build -type f -name 'prismatix-preview.mjs' -print -quit)"
+          test -n "$module"
+          node scripts/test-wasm-preview.mjs "$module"
+          browser="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          test -n "$browser"
+          node scripts/test-wasm-preview-browser.mjs "$module" "$browser"
+          directory="$(dirname "$module")"
+          package=out/release/wasm-preview
+          mkdir -p "$package"
+          cp "$directory/prismatix-preview.mjs" "$directory/prismatix-preview.wasm" "$directory/preview-contract.json" "$package/"
+          if [ -f "$directory/prismatix-preview.wasm.map" ]; then cp "$directory/prismatix-preview.wasm.map" "$package/"; fi
+          cat "$package/preview-contract.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wasm-preview
+          path: out/release/wasm-preview
+          if-no-files-found: error
+          retention-days: 7
+
   assemble:
     name: Assemble npm packages and release assets
-    needs: [version, javascript, native, web-player]
+    needs: [version, javascript, native, web-player, wasm-preview]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -273,8 +326,14 @@ jobs:
         with:
           name: web-player
           path: out/web-player
-      - name: Pack the native packages, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime and @prisx/prismatix-cli
-        run: node scripts/assemble-release.mjs assemble --runtimes out/runtime-archives --web-player out/web-player --out out/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: wasm-preview
+          path: out/wasm-preview
+      - name: Pack the native packages, @prisx/prismatix-web-player, @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime and @prisx/prismatix-cli, and the WASM Preview
+        run: |
+          node scripts/assemble-release.mjs assemble --runtimes out/runtime-archives --web-player out/web-player \
+            --wasm-preview out/wasm-preview --commit "$GITHUB_SHA" --out out/release
       - name: List the published tarball contents
         run: |
           for tarball in out/release/npm/*.tgz; do
@@ -375,6 +434,20 @@ jobs:
         with:
           name: release
           path: out/release
+      - uses: ./.github/actions/setup-js
+        with:
+          build: "false"
+          cache-write: "false"
+      # The Preview the Studio installs from this release was built at its tag:
+      # its contract names this version and commit, and SHA256SUMS lists it.
+      - name: Check the WASM Preview names this version and commit
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          archive="out/release/preview/prismatix-wasm-preview-$VERSION.tgz"
+          node scripts/assemble-release.mjs check-wasm-preview --archive "$archive" --version "$VERSION" --commit "$GITHUB_SHA"
+          grep -q "  prismatix-wasm-preview-$VERSION.tgz\$" out/release/SHA256SUMS
+          (cd out/release/preview && grep "  prismatix-wasm-preview-$VERSION.tgz\$" ../SHA256SUMS | sha256sum --check)
       - name: Create the draft release with notes, assets and checksums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -390,11 +463,11 @@ jobs:
           if [[ "$PRERELEASE" == "true" ]]; then kind=(--prerelease --latest=false); fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber \
-              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
+              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/preview/*.tgz out/release/SHA256SUMS
           else
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag "${kind[@]}" \
               --title "PrismatiX $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" \
-              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/SHA256SUMS
+              out/release/npm/*.tgz out/release/runtime/*.tar.gz out/release/preview/*.tgz out/release/SHA256SUMS
           fi
       # A pre-release goes no further: the npm-publish job does not run for it.
       - name: Publish the pre-release on GitHub (nothing goes to npm)
@@ -436,7 +509,7 @@ jobs:
         working-directory: out/release
         run: |
           mkdir -p flat
-          cp npm/*.tgz runtime/*.tar.gz flat/
+          cp npm/*.tgz runtime/*.tar.gz preview/*.tgz flat/
           (cd flat && sha256sum --check ../SHA256SUMS)
       - name: Publish in dependency order with provenance
         env:

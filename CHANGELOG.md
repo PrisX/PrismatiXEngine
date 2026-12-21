@@ -29,6 +29,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
 - `@prisx/prismatix-authoring-sdk`: Story compiler, validators, the JSX runtime for
   TSX screens and the editor APIs below.
 - `@prisx/prismatix-runtime`: types and a thin facade for runtime extensions.
+- The WASM Preview, the Preview PrismatiX Studio draws a project in, is a
+  release asset (`prismatix-wasm-preview-<version>.tgz`, in `SHA256SUMS`),
+  built at the release commit; its `preview-contract.json` names the version
+  and commit, which the release checks.
 
 ### Story language (`.pxstory`)
 

@@ -27,7 +27,7 @@
 //     their journeys with it without building the engine.
 //
 //   node scripts/assemble-release.mjs assemble --runtimes <dir of runtime archives> --out <dir>
-//       [--web-player <Web Player package>] [--allow-partial]
+//       [--web-player <Web Player package>] [--wasm-preview <dir>] [--commit <sha>] [--allow-partial]
 //     Unpacks every platform's runtime archive and packs the npm packages in
 //     publish order: @prisx/prismatix-native-<platform>-<arch> for each runtime,
 //     @prisx/prismatix-web-player, then @prisx/prismatix-authoring-sdk, @prisx/prismatix-runtime
@@ -35,15 +35,26 @@
 //     package). Checks what each tarball contains, reports each tarball's
 //     size, and writes SHA256SUMS over the npm tarballs, the runtime archives,
 //     their debug-symbol archives and the QA Player archives (from
-//     archive-qa-player, in the same folder as the runtime archives). Without
-//     --allow-partial all release platforms, their QA Players and the Web
-//     Player are required. The official extension packs are not part of an
-//     engine release: PrisX/prismatix-extensions builds them against it.
+//     archive-qa-player, in the same folder as the runtime archives) and the
+//     WASM Preview. --wasm-preview is the folder of a built WASM Preview
+//     (prismatix-preview.mjs, .wasm, .wasm.map when present, and
+//     preview-contract.json, as `build:wasm-preview -- --package` lays them
+//     out); its contract must name this version and the commit (--commit,
+//     else GITHUB_SHA, else HEAD), and it is packed flat as
+//     preview/prismatix-wasm-preview-<version>.tgz, what the Studio installs
+//     as its Preview. Without --allow-partial all release platforms, their QA
+//     Players, the Web Player and the WASM Preview are required. The official
+//     extension packs are not part of an engine release:
+//     PrisX/prismatix-extensions builds them against it.
+//
+//   node scripts/assemble-release.mjs check-wasm-preview --archive <tgz> [--version <v>] [--commit <sha>]
+//     Unpacks a WASM Preview archive and checks its files and that its
+//     contract names the version (default: the packages' version) and commit.
 
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createReadStream} from "node:fs";
-import {copyFile, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rm, stat, unlink, writeFile} from "node:fs/promises";
+import {copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, dirname, join, relative, resolve} from "node:path";
 import {checkPackedContents, checkRuntimeBundle, checkWebPlayer, packPublicPackages, releasePlatforms, releaseVersion,
@@ -53,6 +64,8 @@ const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\W
 const runtimeArchive = (version, platformId) => `prismatix-native-runtime-${version}-${platformId}.tar.gz`;
 const symbolsArchive = (version, platformId) => `prismatix-native-runtime-${version}-${platformId}-debug-symbols.tar.gz`;
 const qaPlayerArchive = (version, platformId) => `prismatix-qa-player-${version}-${platformId}.tar.gz`;
+const wasmPreviewArchive = (version) => `prismatix-wasm-preview-${version}.tgz`;
+const wasmPreviewFiles = ["prismatix-preview.mjs", "prismatix-preview.wasm", "preview-contract.json"];
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 
 function option(args, name) {
@@ -264,6 +277,55 @@ async function archiveQaPlayer(args) {
   }
 }
 
+async function releaseCommit(args) {
+  const commit = option(args, "commit") ?? process.env.GITHUB_SHA ??
+    (await runProcess("git", ["rev-parse", "HEAD"])).stdout.trim();
+  assert.match(commit, /^[0-9a-f]{40}$/u, `not a commit: ${commit}`);
+  return commit;
+}
+
+/** The WASM Preview in a folder is complete and was built from this version and commit. */
+async function checkWasmPreview(directory, version, commit) {
+  for (const name of wasmPreviewFiles) {
+    const info = await stat(join(directory, name)).catch(() => undefined);
+    assert.ok(info?.isFile() === true && info.size > 0, `the WASM Preview has no ${name} in ${directory}`);
+  }
+  const contract = JSON.parse(await readFile(join(directory, "preview-contract.json"), "utf8"));
+  assert.equal(contract.format, "PrismatiXPreviewContract", "preview-contract.json is not a Preview contract");
+  assert.equal(contract.engineVersion, version, `the WASM Preview was built for ${contract.engineVersion}, not ${version}`);
+  assert.equal(contract.engineCommit, commit, `the WASM Preview was built at ${contract.engineCommit}, not ${commit}`);
+  for (const name of contract.artifacts ?? [])
+    assert.ok(wasmPreviewFiles.includes(name), `preview-contract.json names ${name}, which the archive does not carry`);
+  const module = await readFile(join(directory, "prismatix-preview.mjs"), "utf8");
+  assert.ok(module.includes(contract.moduleFactory), `prismatix-preview.mjs has no ${contract.moduleFactory}`);
+}
+
+async function packWasmPreview(directory, out, version) {
+  await mkdir(out, {recursive: true});
+  const names = [...wasmPreviewFiles];
+  if (await exists(join(directory, "prismatix-preview.wasm.map"))) names.push("prismatix-preview.wasm.map");
+  const archive = join(out, wasmPreviewArchive(version));
+  await runProcess(tar, ["-czf", archive, "-C", directory, ...names]);
+  return archive;
+}
+
+async function checkWasmPreviewArchive(args) {
+  const archive = resolve(option(args, "archive") ?? assert.fail("--archive <tgz> is required"));
+  const version = option(args, "version") ?? await releaseVersion();
+  const commit = await releaseCommit(args);
+  assert.equal(basename(archive), wasmPreviewArchive(version), `the WASM Preview archive of ${version} is named ${wasmPreviewArchive(version)}`);
+  const scratch = await mkdtemp(join(tmpdir(), "prismatix-wasm-preview-"));
+  try {
+    await runProcess(tar, ["-xzf", archive, "-C", scratch]);
+    await checkWasmPreview(scratch, version, commit);
+    const contract = JSON.parse(await readFile(join(scratch, "preview-contract.json"), "utf8"));
+    process.stdout.write(`${basename(archive)}: engine ${contract.engineVersion} at ${contract.engineCommit}, ` +
+      `protocol ${contract.protocolVersion}, ${(await readdir(scratch)).sort().join(", ")}\n`);
+  } finally {
+    await rm(scratch, {recursive: true, force: true});
+  }
+}
+
 async function assemble(args) {
   const runtimes = resolve(option(args, "runtimes") ?? assert.fail("--runtimes <dir> is required"));
   const out = resolve(option(args, "out") ?? assert.fail("--out <dir> is required"));
@@ -272,6 +334,10 @@ async function assemble(args) {
   const version = await releaseVersion();
   assert.ok(webPlayer !== undefined || allowPartial, "--web-player <dir> is required (a release publishes @prisx/prismatix-web-player)");
   if (webPlayer !== undefined) await checkWebPlayer(webPlayer, version);
+  const wasmPreview = option(args, "wasm-preview") === undefined ? undefined : resolve(option(args, "wasm-preview"));
+  assert.ok(wasmPreview !== undefined || allowPartial,
+    "--wasm-preview <dir> is required (a release carries the WASM Preview the Studio installs)");
+  if (wasmPreview !== undefined) await checkWasmPreview(wasmPreview, version, await releaseCommit(args));
   const scratch = await mkdtemp(join(tmpdir(), "prismatix-release-"));
   try {
     const available = new Set(await readdir(runtimes));
@@ -309,7 +375,9 @@ async function assemble(args) {
         await copyFile(join(runtimes, filename), join(runtimeDirectory, filename));
         archives.push(join(runtimeDirectory, filename));
       }
-    const assets = [...packed.map(({tarball}) => tarball), ...archives];
+    const preview = wasmPreview === undefined ? undefined : await packWasmPreview(wasmPreview, join(out, "preview"), version);
+    if (preview !== undefined) process.stdout.write(`${basename(preview)}: ${(await stat(preview)).size} bytes\n`);
+    const assets = [...packed.map(({tarball}) => tarball), ...archives, ...(preview === undefined ? [] : [preview])];
     const sums = [];
     for (const asset of assets) sums.push(`${await sha256(asset)}  ${basename(asset)}`);
     await writeFile(join(out, "SHA256SUMS"), `${sums.join("\n")}\n`);
@@ -318,6 +386,7 @@ async function assemble(args) {
       // Publish order: each package only depends on the ones before it.
       npm: packed.map(({name, tarball, size, unpackedSize}) => ({name, tarball: `npm/${basename(tarball)}`, size, unpackedSize})),
       runtime: archives.map((path) => `runtime/${basename(path)}`),
+      ...(preview === undefined ? {} : {wasmPreview: `preview/${basename(preview)}`}),
     }, null, 2)}\n`);
     process.stdout.write(`${sums.join("\n")}\n`);
   } finally {
@@ -330,9 +399,11 @@ if (command === "strip-runtime") await stripRuntime(rest);
 else if (command === "archive-runtime") await archiveRuntime(rest);
 else if (command === "archive-qa-player") await archiveQaPlayer(rest);
 else if (command === "assemble") await assemble(rest);
+else if (command === "check-wasm-preview") await checkWasmPreviewArchive(rest);
 else {
   process.stderr.write("usage: assemble-release.mjs strip-runtime --runtime <prefix> --symbols <dir> | " +
     "archive-runtime --runtime <prefix> --out <dir> | archive-qa-player --build <dir> --out <dir> | " +
-    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--allow-partial]\n");
+    "assemble --runtimes <dir> --out <dir> [--web-player <dir>] [--wasm-preview <dir>] [--commit <sha>] [--allow-partial] | " +
+    "check-wasm-preview --archive <tgz> [--version <v>] [--commit <sha>]\n");
   process.exit(2);
 }

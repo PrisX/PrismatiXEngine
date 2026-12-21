@@ -42,6 +42,15 @@ the Studio can test against any commit's Preview without Emscripten:
 gh run download <run id> -R PrisX/PrismatiXEngine -n PrismatiX-WASM-Preview-<sha> -D <folder>
 ```
 
+Each engine release carries the same files, built at the release commit, as
+the asset `prismatix-wasm-preview-<version>.tgz` (flat, listed in
+`SHA256SUMS`); its `preview-contract.json` names that version and commit,
+which the release workflow checks. An installer takes the Preview from there:
+
+```bash
+gh release download v<version> -R PrisX/PrismatiXEngine -p 'prismatix-wasm-preview-*.tgz' -p SHA256SUMS
+```
+
 The `preview-player-parity` job then draws a line with the stock HUD, and
 with a look whose message window slides in, in that Preview (sought to the
 line and drawn once, as the Studio does) and in the QA Player, and compares

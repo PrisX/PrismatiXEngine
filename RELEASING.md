@@ -48,6 +48,9 @@ which does all of it. Nothing is published from a developer machine.
    **web-player**, on Linux: both Web Player renderers (WebGL2, WebGPU) with
    the pinned Emscripten (`.github/actions/web-player-build`,
    `scripts/build-wasm-player.mjs --no-host-tools`).
+   **wasm-preview**, on Linux: the WASM Preview (`PrismatiXPreviewWasm`, the
+   Preview the Studio draws a project in) with the pinned Emscripten, checked
+   in Node and in Chrome as the quality gate checks it.
 4. **assemble**: `node scripts/assemble-release.mjs assemble` packs the npm
    packages in publish order (the four native packages, `@prisx/prismatix-web-player`,
    authoring-sdk, runtime, cli; `out/release/release.json` records it),
@@ -60,7 +63,12 @@ which does all of it. Nothing is published from a developer machine.
    `prismatix-qa-player-<version>-<platform>.tar.gz`, `bin/PrismatiXPlayerQA`
    to unpack beside the runtime's Player), which goes to `out/release/runtime/`
    and `SHA256SUMS` with the runtime archives, so extension and game authors
-   can play journeys (`prismatix test`) against a release. The official
+   can play journeys (`prismatix test`) against a release. The WASM Preview
+   is packed flat as `preview/prismatix-wasm-preview-<version>.tgz`
+   (`prismatix-preview.mjs`, `.wasm`, `.wasm.map`, `preview-contract.json`)
+   and listed in `SHA256SUMS`; assemble refuses one whose contract does not
+   name this version and the release commit. The Studio's installer takes
+   its Preview from it. The official
    extension packs are not part of an engine release: they are built and
    tested against it in
    [PrisX/prismatix-extensions](https://github.com/PrisX/prismatix-extensions),
@@ -74,7 +82,10 @@ which does all of it. Nothing is published from a developer machine.
    export succeeds.
 6. **github-release**: a draft GitHub Release with `docs/releases/X.Y.Z.md` as
    its notes, the npm tarballs, the runtime archives, the Linux and macOS
-   debug-symbol archives, the QA Player archives and `SHA256SUMS`.
+   debug-symbol archives, the QA Player archives, the WASM Preview archive
+   and `SHA256SUMS`. Before it uploads, it checks again that the WASM
+   Preview's contract names the version and the tag's commit
+   (`assemble-release.mjs check-wasm-preview`) and that its checksum matches.
 7. **npm-publish**, in the `release` environment (waits for approval): checks
    `SHA256SUMS`, publishes every package in the order of `release.json`
    with npm provenance, the CLI last so it never names a package that is not
@@ -288,6 +299,7 @@ cmake --install out/build/x64-release --prefix out/release/runtime --component P
 node scripts/assemble-release.mjs strip-runtime --runtime out/release/runtime --symbols out/release/archives   # Linux, macOS
 node scripts/assemble-release.mjs archive-runtime --runtime out/release/runtime --out out/release/archives
 node scripts/build-wasm-player.mjs --no-host-tools --package-root out/release/web-player   # optional; see docs/web-export.md
-node scripts/assemble-release.mjs assemble --runtimes out/release/archives --web-player out/release/web-player --out out/release/dist --allow-partial
+pnpm run build:wasm-preview -- --package out/release/wasm-preview   # optional; see docs/studio-preview.md
+node scripts/assemble-release.mjs assemble --runtimes out/release/archives --web-player out/release/web-player --wasm-preview out/release/wasm-preview --out out/release/dist --allow-partial
 node scripts/phase1-clean-install.mjs --candidates out/release/dist/npm   # clean global install of those tarballs
 ```
