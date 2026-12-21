@@ -251,6 +251,7 @@ export const diagnosticHints: Readonly<Record<string, string>> = {
   PXSTORY1448: "Name who to place: a character, bg, particles or image=<name>: [depth bg far]",
   PXSTORY1449: "Write far, back, stage, near, or a number from -0.9 to 50: [depth bg far]",
   PXSTORY1450: "Fix the performance file as the message says; docs/story-reference.md has a complete one",
+  PXSTORY1455: "A camera line is a move, a preset or values: [camera push-in hero 1s] or [camera zoom=1.2 300ms]",
   PXSTORY1451: "Write a performance's name: [perform impact], [perform heartbeat], [perform reveal koharu]",
   PXSTORY1452: "Write wait=true (the default) or wait=false",
   PXSTORY1453: "Give each value the performance needs, by name: [perform reveal who=koharu]",

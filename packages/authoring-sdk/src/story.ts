@@ -4224,7 +4224,11 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
       case "camera": {
         // [camera push-in hero] plays a named move; [camera x=120 zoom=1.2
         // focus=bg blur=0.6] moves by values; any other word is a preset.
-        const first = named("move") ?? named("value") ?? positional(0);
+        // A bare time first is how long ([camera 300ms zoom=1.2]), as after a move.
+        const leadingTime = named("move") === undefined && named("value") === undefined &&
+          positional(0) !== undefined && /^\d|^\.\d/u.test(positional(0)!) && validAudioDuration(positional(0)!)
+          ? positional(0) : undefined;
+        const first = named("move") ?? named("value") ?? (leadingTime === undefined ? positional(0) : undefined);
         const move = named("move") ?? (first !== undefined &&
           (storyCameraMoves as readonly string[]).includes(first) ? first : undefined);
         const value = move === undefined ? first : undefined;
@@ -4242,7 +4246,12 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
         const isTime = (word: string) => /^\d|^\.\d/u.test(word) && validAudioDuration(word);
         const movedFor = afterMove.filter(isTime);
         const movedWho = afterMove.filter((word) => !isTime(word));
-        const duration = named("duration") ?? movedFor[0];
+        const duration = named("duration") ?? leadingTime ?? movedFor[0];
+        if (leadingTime !== undefined && named("duration") !== undefined) {
+          diagnostics.push(withHint(error("PXSTORY1446", "camera takes one how long", node.span),
+            `Keep one: [camera ${leadingTime} zoom=1.2]`));
+          break;
+        }
         const ease = named("ease");
         const wait = named("wait");
         const hasCoordinates = [x, y, zoom, rotate, focus, blur, sway].some((part) => part !== undefined);
@@ -4265,7 +4274,7 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
             `Use one of ${storyCameraMoves.join(", ")}: [camera push-in hero]`));
         } else if (move !== undefined) {
           if (hasCoordinates || named("value") !== undefined) {
-            diagnostics.push(withHint(error("PXSTORY1220", `camera ${move} cannot be combined with x, y, zoom, rotate, focus, ` +
+            diagnostics.push(withHint(error("PXSTORY1455", `camera ${move} cannot be combined with x, y, zoom, rotate, focus, ` +
               "blur or sway", node.span), `Write the move alone ([camera ${move}]), or the values alone in another [camera]`));
             break;
           }
@@ -4297,7 +4306,9 @@ export function compileStory(document: StoryDocument, context: StoryCompileConte
           named("target") !== undefined ? `[camera push-in ${named("target")}], or focus=${named("target")} to focus on them`
             : "[camera push-in amount=0.5]"));
         } else if (value !== undefined && hasCoordinates)
-          diagnostics.push(error("PXSTORY1220", "camera preset cannot be combined with x, y, or zoom", node.span));
+          diagnostics.push(withHint(error("PXSTORY1455", `camera ${value} is a preset, which cannot be combined with x, y, ` +
+            "zoom, rotate, focus, blur or sway", node.span), `Write the preset alone ([camera ${value}]), or the values ` +
+            "alone: [camera zoom=1.2 300ms]"));
         else if (value !== undefined && value.length > 0) emit(node, "camera", {value});
         else if (!hasCoordinates && named("image") === undefined)
           diagnostics.push(withHint(error("PXSTORY1127", "camera requires a move, a preset or x, y, zoom, rotate, focus, " +

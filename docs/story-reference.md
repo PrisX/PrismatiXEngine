@@ -2397,7 +2397,7 @@ the Starter's art is
 | --- | --- | --- |
 | `[depth who how-far]` | 遠近 | who: a character, `bg`, `particles` (`particles-front`, `particles-back`) or `image=` a layer; how far: `far` 遠景 (3), `back` 後方 (1), `stage` 舞台 (0), `near` 近前 (-0.3), or a number from -0.9 to 50; a time after it moves there (`[depth koharu near 800ms]`); `ease=`, `wait=` |
 | `[camera move who time]` | 運鏡 | moves: `push-in` 推近 (towards who, or straight in), `pull-back` 拉遠 (back to rest), `pan-left` / `pan-right` / `pan-up` / `pan-down` 搖鏡, `rack-focus` 轉焦 (who is required), `sway` 手持晃動, `still` 停止晃動, `reset` 復位; `amount=` 0…4 (1); who and the time in either order; `ease=`, `wait=` |
-| `[camera values]` | 運鏡 | `x=` `y=` `zoom=` as before; `rotate=` degrees; `focus=` a depth (`far`, a number) or who; `blur=` 0…1, how soft the off-focus layers get (0 is off); `sway=` 0…1; `duration=`, `ease=`, `wait=` |
+| `[camera values]` | 運鏡 | `x=` `y=` `zoom=` as before; `rotate=` degrees; `focus=` a depth (`far`, a number) or who; `blur=` 0…1, how soft the off-focus layers get (0 is off); `sway=` 0…1; a time anywhere on the line, or `duration=` (`[camera 300ms zoom=1.2]`); `ease=`, `wait=` |
 
 - **Nothing changes until the camera moves.** At rest every depth draws
   exactly as without one, so `[depth]` can be added to a finished scene. A

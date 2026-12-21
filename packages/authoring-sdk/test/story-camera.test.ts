@@ -69,7 +69,9 @@ test("bad camera and depth values say what is wrong and what to write", () => {
     ["[camera zoom=1.2 target=kei]", "PXSTORY1446"],
     ["[camera rotate=400]", "PXSTORY1447"],
     ["[camera blur=2]", "PXSTORY1447"],
-    ["[camera push-in zoom=2]", "PXSTORY1220"],
+    ["[camera push-in zoom=2]", "PXSTORY1455"],
+    ["[camera shake zoom=2]", "PXSTORY1455"],
+    ["[camera 300ms zoom=1.2 duration=1s]", "PXSTORY1446"],
     ["[camera push-in nobody]", "PXSTORY1113"],
     ["[depth far]", "PXSTORY1448"],
     ["[depth]", "PXSTORY1448"],
@@ -81,6 +83,13 @@ test("bad camera and depth values say what is wrong and what to write", () => {
     assert.equal(code(source), expected, source);
     const diagnostic = compile(source).diagnostics.find((item) => item.severity === "error")!;
     assert.ok((diagnostic.hint ?? "").length > 0, `${source} has a hint`);
+    assert.doesNotMatch(`${diagnostic.message} ${diagnostic.hint}`, /motion/u, `${source} is not about [motion]`);
     assert.doesNotMatch(diagnostic.message, /\$bg|\$particles|00000000-/u, `${source} shows no raw id`);
   }
+});
+
+test("a bare time in a camera line is how long, as after a move", () => {
+  assert.deepEqual(operation("[camera 300ms zoom=1.2]").arguments, {zoom: "1.2", duration: "300ms"});
+  assert.deepEqual(operation("[camera zoom=1.2 rotate=-2 1.5s]").arguments, {zoom: "1.2", rotate: "-2", duration: "1.5s"});
+  assert.deepEqual(operation("[camera push-in 300ms]").arguments, {move: "push-in", duration: "300ms"});
 });
