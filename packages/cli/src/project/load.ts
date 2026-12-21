@@ -82,7 +82,7 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     const absolute = resolve(path);
     const previous = textSnapshots.get(absolute);
     if (previous !== undefined && previous !== text)
-      throw new Error(`Authored text changed while loading the project: ${absolute}`);
+      throw new AuthoredSourceChanged(`Authored text changed while loading the project: ${absolute}`);
     textSnapshots.set(absolute, text);
   };
   const readSnapshotJson = async (path: string): Promise<unknown> => {
@@ -573,6 +573,12 @@ export async function loadProject(projectArgument?: string): Promise<LoadedProje
     ...(storyPath === undefined ? {} : {storyPath})};
 }
 
+/**
+ * A source changed while a build read it. The build is stale, not broken:
+ * another build sees the edit (`prismatix dev` starts one at once).
+ */
+export class AuthoredSourceChanged extends Error {}
+
 export async function assertLoadedTextSourcesUnchanged(loaded: LoadedProject): Promise<void> {
   // Called under the publication lock for both replacement and retention.
   // Media bytes are checked separately by the artifact publisher/Packager.
@@ -580,15 +586,15 @@ export async function assertLoadedTextSourcesUnchanged(loaded: LoadedProject): P
     let current: string;
     try { current = await readBoundedText(path); }
     catch (error) {
-      throw new Error(`Authored text became unreadable during build: ${path}`,
+      throw new AuthoredSourceChanged(`Authored text became unreadable during build: ${path}`,
         {cause: error});
     }
     if (current !== snapshot)
-      throw new Error(`Authored text changed during build: ${path}`);
+      throw new AuthoredSourceChanged(`Authored text changed during build: ${path}`);
   }
   for (const path of loaded.absentTextInputs) {
     if (await regularFile(path))
-      throw new Error(`Authored text appeared during build: ${path}`);
+      throw new AuthoredSourceChanged(`Authored text appeared during build: ${path}`);
   }
 }
 

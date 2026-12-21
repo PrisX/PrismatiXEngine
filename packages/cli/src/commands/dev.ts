@@ -8,7 +8,7 @@ import {diagnostic, printDiagnostics, progress} from "../cli/diagnostics.js";
 import {invocation, machineOutput, onStop, writeStderr, writeStdout} from "../cli/io.js";
 import type {Options} from "../cli/parse.js";
 import {resolveProjectPath} from "../cli/project-path.js";
-import {isProjectEdit} from "../dev-watch.js";
+import {isProjectEdit, sourceChangedDuringBuild} from "../dev-watch.js";
 import {retirePublishedDirectory} from "../output-safety.js";
 import {mediaStamps, sameMedia, sameStoryStructure} from "../preview-patch.js";
 import {resolvePreviewTarget, seekStoryTarget} from "../preview-target.js";
@@ -480,6 +480,18 @@ export async function devCommand(options: Options): Promise<number> {
               message: "Rejected preview host has not closed; its revision is retained",
               path: updated?.output ?? location.root, hint: String(closeError)}]);
           }
+        }
+        if (rebuild && updated === undefined && sourceChangedDuringBuild(error)) {
+          // Not an error: the files moved on while they were read. Count it as
+          // an edit so the next pass builds them, whether or not the watcher
+          // reports the save.
+          changes += 1;
+          lifecycle({event: "dev.rebuild", phase: "done", code: "PXCLI1612", revision, valid: false,
+            superseded: true, durationMs: Date.now() - buildStarted,
+            message: `Revision ${revision} was set aside: the project changed while it was built; building again`});
+          attempted = observed;
+          await waitFor(debounce);
+          continue;
         }
         printDiagnostics(error instanceof JsxAuthoringFailure ? error.diagnostics :
           [diagnostic("PXCLI1606", "Development build or preview failed; previous preview retained",

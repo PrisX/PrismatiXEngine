@@ -5,6 +5,7 @@ import {chmod, copyFile, link, mkdtemp, mkdir, readFile, readdir, rm, stat, syml
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {spawn, spawnSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
 import {gunzipSync, gzipSync} from "node:zlib";
 import test from "node:test";
 import {decodeRuntimeIr} from "@prisx/prismatix-authoring-sdk";
@@ -3334,6 +3335,85 @@ test("dev patches the running Preview in place when only Story text changed, and
     assert.equal(synced.status, 0, synced.stderr);
     await waitFor(/"phase":"start","code":"PXCLI1613"/u, mark);
     assert.equal(await hosts(), 2);
+  } finally {
+    dev.kill();
+    await new Promise((accept) => dev.exitCode !== null ? accept(undefined) : dev.once("exit", accept));
+    await rm(value.root, {recursive: true, force: true, maxRetries: 20, retryDelay: 100});
+  }
+});
+
+test("dev builds again when the story changes during a build, without waiting for a watcher event", async () => {
+  const value = await fixture();
+  const story = join(value.root, "Story/main.pxstory");
+  const source = await readFile(story, "utf8");
+  const edited = source.replace("Hello.", "Hello, edited during the build.");
+  const preview = join(value.root, "mock-preview.mjs");
+  await write(preview, `
+    import {createInterface} from "node:readline";
+    const input = createInterface({input: process.stdin});
+    input.on("line", (line) => {
+      const request = JSON.parse(line);
+      const type = {hello: "ready", applyRuntimeIr: "runtimeIrApplied", patchRuntimeIr: "runtimeIrApplied",
+        play: "playAccepted", shutdown: "shutdownAccepted"}[request.type];
+      process.stdout.write(JSON.stringify({...request, type, runtimeIrSchemaRevision: 2, uiSchemaRevision: 1,
+        applyMode: "fullRuntimeRestart", appliedRevision: request.revision}) + "\\n");
+      if (request.type === "shutdown") { input.close(); process.exit(0); }
+    });
+    input.on("close", () => process.exit(0));
+  `);
+  // Loaded before the CLI: the project watcher never reports anything, and
+  // the story is saved again right after the first build has read it.
+  const preload = join(value.root, "edit-during-build.mjs");
+  await write(preload, `
+    import fs from "node:fs";
+    import fsp from "node:fs/promises";
+    import {EventEmitter} from "node:events";
+    import {syncBuiltinESMExports} from "node:module";
+    import {resolve} from "node:path";
+    const story = resolve(${JSON.stringify(story)});
+    fs.watch = () => Object.assign(new EventEmitter(), {close() {}, ref() { return this; }, unref() { return this; }});
+    const open = fsp.open;
+    let pending = true;
+    fsp.open = async (path, ...rest) => {
+      const handle = await open(path, ...rest);
+      if (!pending || typeof path !== "string" || resolve(path) !== story) return handle;
+      pending = false;
+      const close = handle.close.bind(handle);
+      handle.close = async () => { await close(); fs.writeFileSync(story, ${JSON.stringify(edited)}); };
+      return handle;
+    };
+    syncBuiltinESMExports();
+  `);
+  const dev = spawn(process.execPath, ["--import", pathToFileURL(preload).href, resolve("dist/src/cli.js"), "dev",
+    value.root, "--preview-host", preview, "--debounce", "50", "--json"], {stdio: ["ignore", "ignore", "pipe"]});
+  let log = "";
+  dev.stderr!.setEncoding("utf8").on("data", (chunk: string) => { log += chunk; });
+  const waitFor = async (pattern: RegExp) => {
+    const deadline = Date.now() + 30_000;
+    while (!pattern.test(log)) {
+      assert.ok(Date.now() < deadline, `waited for ${pattern}:\n${log}`);
+      await new Promise((accept) => setTimeout(accept, 50));
+    }
+  };
+  try {
+    await waitFor(/"code":"PXCLI1602"/u);
+    const records = log.split("\n").filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    // The first build saw the story change under it: set aside, not an error.
+    const first = records.find((record) => record.event === "dev.rebuild" && record.phase === "done" &&
+      record.revision === 1);
+    assert.equal(first?.superseded, true, log);
+    assert.notEqual(first?.severity, "error", log);
+    assert.ok(!records.some((record) => record.code === "PXCLI1606"), log);
+    // The next one, started without any watcher event, has the saved words.
+    const second = records.find((record) => record.event === "dev.rebuild" && record.phase === "done" &&
+      record.revision === 2 && record.valid === true);
+    assert.ok(second !== undefined, log);
+    assert.match(log, /"phase":"start","code":"PXCLI1613","revision":2/u);
+    const output = String(second.output);
+    const texts = await Promise.all((await readdir(output, {recursive: true}))
+      .map(async (name) => (await stat(join(output, name))).isFile() ? readFile(join(output, name), "utf8") : ""));
+    assert.ok(texts.some((text) => text.includes("Hello, edited during the build.")), "revision 2 has the saved story");
   } finally {
     dev.kill();
     await new Promise((accept) => dev.exitCode !== null ? accept(undefined) : dev.once("exit", accept));

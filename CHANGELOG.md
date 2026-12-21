@@ -615,6 +615,10 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   character. Its stock screens use the project's UI font (`player.uiFont`,
   else its language's first font) instead of the built-in bold face. CI
   compares the WASM Preview's message window with the QA Player's.
+- `prismatix dev` builds again at once when the project changes while a
+  build reads it, instead of waiting for another save the watcher may not
+  report: the Preview never stays on an older Story than the files. That
+  build is set aside (`dev.rebuild` done with `superseded`), not an error.
 - The Preview (native and WASM) knows the project's screens as routes and
   draws one where the Story or an extension opens it (Map select's map at
   the choice after `[map.open]`), and back to the HUD when it closes. An
