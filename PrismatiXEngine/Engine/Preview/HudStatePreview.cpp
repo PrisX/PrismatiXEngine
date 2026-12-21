@@ -1,5 +1,6 @@
 #include "Engine/Preview/HudStatePreview.h"
 
+#include "Engine/IO/VFS.h"
 #include "Engine/UI/Widgets.h"
 
 #include <algorithm>
@@ -42,6 +43,17 @@ const std::vector<std::string_view>& HudStates() {
 
 bool IsHudState(const std::string_view screen) {
     return std::ranges::find(HudStates(), screen) != HudStates().end();
+}
+
+std::string ProjectUiFont(const std::string_view projectSettingsJson, const std::vector<std::string>& localeFonts,
+                          const std::function<bool(const std::string&)>& exists) {
+    const auto settings = nlohmann::json::parse(projectSettingsJson, nullptr, false);
+    if (settings.is_object())
+        if (const auto font = settings.find("player.uiFont"); font != settings.end() && font->is_string())
+            if (const auto safe = io::VFS::NormalizeVirtualPath(font->get<std::string>()); safe && exists(*safe))
+                return *safe;
+    if (!localeFonts.empty()) return localeFonts.front();
+    return "Content/Fonts/NotoSansTC-Bold.ttf";
 }
 
 ConfirmKinds ReadConfirmKinds(const std::string_view projectSettingsJson) {

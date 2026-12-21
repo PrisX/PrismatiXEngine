@@ -365,6 +365,9 @@ public:
     Status ShowSettings(const SettingsPresentation& settings);
     Status ShowVideoOverlay(bool skippable);
     Status RefreshHUD(const DialoguePresentation& presentation);
+    // Every shown control's show transition ends at once: the screen as it
+    // rests, for a preview that jumped to a line instead of playing to it.
+    void FinishShowTransitions();
     // chapter.title as the Story's last [chapter] set it, for any screen
     // that binds it: a chapter card pushed right after [chapter] shows it
     // although no line (and no HUD refresh) has come since.

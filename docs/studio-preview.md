@@ -42,6 +42,21 @@ the Studio can test against any commit's Preview without Emscripten:
 gh run download <run id> -R PrisX/PrismatiXEngine -n PrismatiX-WASM-Preview-<sha> -D <folder>
 ```
 
+The `preview-player-parity` job then draws a line with the stock HUD, and
+with a look whose message window slides in, in that Preview (sought to the
+line and drawn once, as the Studio does) and in the QA Player, and compares
+the message window (`scripts/test-preview-player-parity.mjs`). After a seek
+the Preview shows the line at rest: the HUD's show transitions have ended and
+the wait mark follows the last character; controls without a font of their
+own use the project's UI font (`player.uiFont`, else its language's first
+font), as in the Player. Locally:
+
+```bash
+node scripts/test-preview-player-parity.mjs --cli packages/cli/dist/src/cli.js \
+  --packager <PrismatiXPackager> --player-qa <PrismatiXPlayerQA> \
+  --preview out/build/wasm-preview/PrismatiXEngine/prismatix-preview.mjs
+```
+
 By hand, the same build is:
 
 ```bash

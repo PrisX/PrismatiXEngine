@@ -1,6 +1,7 @@
 // PreviewHost: reading the project (characters, extensions, resolution),
 // sizing the window and starting the Runtime.
 #include "Applications/PreviewHost/PreviewHost.h"
+#include "Engine/Preview/HudStatePreview.h"
 #include "Engine/UI/Binding.h"
 #include "Engine/VN/Runtime/DirectionSettings.h"
 
@@ -379,6 +380,12 @@ bool PreviewHost::EnsureRuntime(const std::filesystem::path& projectRoot) {
         if (std::string error; !m_variableData.ConfigureNotices(*settings, error))
             (void)m_variableData.ConfigureNotices(Json::object(), error);
     }
+    // Controls without a font of their own: the project's UI font, or the
+    // locale's first font, as in the Player.
+    const auto settings = project.find("settings");
+    (void)m_hud.SetDefaultFont(px::preview::ProjectUiFont(
+        settings != project.end() ? settings->dump() : std::string{}, fonts,
+        [&runtime](const std::string& path) { return runtime->VFS().Exists(path); }));
     runtime->Renderer().SetTextLocale(locale, std::move(fonts));
     m_hud.SetStockTextLocale(locale);
     session->VM().SetCharacterLocale(locale);

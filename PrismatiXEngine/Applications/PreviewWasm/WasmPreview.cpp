@@ -367,6 +367,10 @@ int WasmPreview::Tick(const double) {
     m_runtime.Renderer().GetLogicalSize(width, height);
     const bool consumed = m_hud.Update(m_runtime.GetInput(), width, height,
                                        delta);
+    if (m_settleHudFrames > 0) {
+        m_hud.FinishShowTransitions();
+        --m_settleHudFrames;
+    }
     // On the HUD, or under a story overlay (the phone), a click no control
     // took advances the Story, as in the Player.
     if (!consumed && m_runtime.GetInput().LeftClick() &&
@@ -424,6 +428,7 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
         (void)m_variableData.ConfigureNotices(Json::object(), error);
     m_confirmKinds = settings != project.end() ? px::preview::ReadConfirmKinds(settings->dump())
                                                : px::preview::ConfirmKinds{};
+    m_projectSettingsJson = settings != project.end() ? settings->dump() : std::string{};
     px::preview::ResetHudStates(m_hud, m_confirmKinds);
     m_hudHidden = false;
     m_authoredRoutes.clear();
@@ -452,10 +457,19 @@ WasmPreview::ProjectPresentation WasmPreview::LoadProjectPresentation(
                     "The project's default locale is missing or invalid: " + path, path);
         }
     }
+    // Before a requested UI language changes it: the default locale's.
+    ApplyUiFont(presentation.fonts);
     if (!problems.empty())
         m_protocol.Emit("diagnostics",
                         Json{{"diagnostics", std::move(problems)}}.dump());
     return presentation;
+}
+
+void WasmPreview::ApplyUiFont(const std::vector<std::string>& localeFonts) {
+    // Controls without a font of their own draw in the project's UI font, or
+    // its locale's first font, as in the Player; not the stock bold face.
+    (void)m_hud.SetDefaultFont(px::preview::ProjectUiFont(
+        m_projectSettingsJson, localeFonts, [this](const std::string& path) { return m_runtime.VFS().Exists(path); }));
 }
 
 std::optional<WasmPreview::ProjectPresentation> WasmPreview::ReadProjectLocale(const std::string& locale) {
@@ -483,6 +497,7 @@ void WasmPreview::ApplyUiLocale(const ProjectPresentation& presentation) {
     m_previewSettings.languages = {locale};
     m_previewSettings.languageNames = {px::language::DisplayName(locale)};
     m_runtime.Renderer().SetTextLocale(locale, presentation.fonts);
+    ApplyUiFont(presentation.fonts);
     // Locale and font chain changes invalidate the UI's text layouts.
     m_hud.SetTextRenderer(&m_runtime.Renderer());
     m_session->VM().SetCharacterLocale(locale);

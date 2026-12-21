@@ -248,6 +248,17 @@ GalgameUI::~GalgameUI() {
             ActionOrigin::BuiltIn, sourceId);
 }
 
+void GalgameUI::FinishShowTransitions() {
+    const auto finish = [](const auto& self, scene::Node* node) -> void {
+        if (auto* control = dynamic_cast<Control*>(node)) {
+            if (control->GetVisibility() != Visibility::Visible) return;
+            control->FinishShowTransition();
+        }
+        for (const auto& child : node->Children()) self(self, child.get());
+    };
+    if (auto* root = m_context.Root()) finish(finish, root);
+}
+
 Status GalgameUI::SetDefaultFont(std::string path) {
     auto style = m_context.ActiveTheme().StyleData();
     style.globalDefaults.properties["typography.font"] =

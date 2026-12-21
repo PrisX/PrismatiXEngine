@@ -85,6 +85,7 @@ void PreviewHost::Handle(const Json& request) {
                                 "Story seek could not be completed.", sought);
             return;
         }
+        m_settleHudFrames = 2;
         Json response = RuntimeStateResponse(request, "storySeekAccepted");
         response["operationIndex"] = operation->get<int>();
         Write(response);

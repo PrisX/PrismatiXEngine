@@ -263,6 +263,10 @@ private:
     px::Vec2 m_lastInjectedPointer{-1.0f, -1.0f};
     bool m_pointerHovered = false;
     bool m_releaseInjectedPointer = false;
+    // A seek's line is shown as it rests: the HUD's show transitions end on
+    // the next two frames, after its bindings have shown what the line shows
+    // and the first has measured the text the wait mark follows.
+    int m_settleHudFrames = 0;
     void InjectPendingPointer();
     std::unordered_map<int, std::uint64_t> m_previewSaves;
     std::optional<std::uint64_t> m_pendingPreviewSave;

@@ -100,6 +100,8 @@ private:
     // strings as strings.<key> UI data and the Story's text filter, the
     // font chain and the characters' names.
     void ApplyUiLocale(const ProjectPresentation& presentation);
+    // The UI's default font for a locale's font chain, as the Player sets it.
+    void ApplyUiFont(const std::vector<std::string>& localeFonts);
     // uiLocale of an apply: a tag, or {locale, strings?, fonts?}; strings and
     // fonts left out come from the project's locale of that tag, and a UI
     // string that locale lacks (or leaves empty) from the source language.
@@ -268,9 +270,15 @@ private:
     std::unordered_map<std::string, px::Variant> m_sampleExtensionData;
     // The project's player.confirmations (operation to dialog kind).
     px::preview::ConfirmKinds m_confirmKinds;
+    // The project's settings, for its player.uiFont.
+    std::string m_projectSettingsJson;
     // uiScreen hidden: the Stage is drawn without the HUD, as the Player
     // does after hud.hide.
     bool m_hudHidden = false;
+    // A seek's line is shown as it rests: the HUD's show transitions end on
+    // the next two frames, after its bindings have shown what the line shows
+    // and the first has measured the text the wait mark follows.
+    int m_settleHudFrames = 0;
     bool m_runtimeFilesInstalled = false;
     bool m_memorySurface = false;
     std::vector<std::uint8_t> m_frame;

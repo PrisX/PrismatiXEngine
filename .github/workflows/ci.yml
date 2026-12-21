@@ -727,6 +727,38 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The WASM Preview draws a line as the Player does: this commit's Preview
+  # (emscripten-preview) against the Linux QA Player, for the stock HUD and a
+  # look whose message window slides in (scripts/test-preview-player-parity.mjs).
+  preview-player-parity:
+    name: WASM Preview draws a line as the Player does
+    needs: [linux-clang-sanitizer, emscripten-preview]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: ./.github/actions/setup-js
+      - name: Install Linux display and audio libraries for the Player
+        run: bash .github/scripts/install-linux-dependencies.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PrismatiX-QA-Runtime-Linux-${{ github.run_id }}
+          path: out/ci/parity
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PrismatiX-WASM-Preview-${{ github.sha }}
+          path: out/ci/parity/wasm-preview
+      - name: Draw the same line in the Preview and the QA Player and compare
+        run: |
+          mkdir -p out/ci/parity/runtime
+          tar -xzf out/ci/parity/runtime-linux-qa.tar.gz -C out/ci/parity/runtime
+          export SDL_AUDIO_DRIVER=dummy SDL_VIDEO_DRIVER=x11
+          xvfb-run -a node scripts/test-preview-player-parity.mjs \
+            --cli packages/cli/dist/src/cli.js \
+            --packager out/ci/parity/runtime/bin/PrismatiXPackager \
+            --player-qa out/ci/parity/runtime/bin/PrismatiXPlayer \
+            --preview out/ci/parity/wasm-preview/prismatix-preview.mjs
+
   # The shipping Web Player, both renderers, built on Linux with the pinned
   # Emscripten (the same pin as emscripten-preview). See docs/web-export.md.
   web-player:

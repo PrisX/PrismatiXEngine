@@ -122,7 +122,8 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   rest); `[camera push-in hero]`, `pull-back`, `pan-*`, `rack-focus`,
   `sway`, `still` and `reset` are named moves, and `[camera rotate= focus=
   blur= sway=]` sets roll, focus and depth of field by value, with
-  `duration=`, `ease=` and `wait=`. Far layers move and grow less, near ones
+  `duration=`, `ease=` and `wait=` (a time alone also works:
+  `[camera 300ms zoom=1.2]`). Far layers move and grow less, near ones
   more and fade when the camera reaches them; the background keeps its edges
   off screen. Depth of field draws on every graphics tier and in the Web
   Player (sharp, with one log line, where a renderer has no render
@@ -407,7 +408,9 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   snapshot). A save keeps the last 24 steps (`player.rollbackStepsInSaves`,
   0 to 64), so a loaded game rolls back past the save, across choices and
   language switches; in an updated Story a step whose line is gone is left
-  out.
+  out. Clicked past a line while what follows it still plays (a
+  performance, a wait), rollback first returns to that line, with the stage
+  as it was when it showed.
 - Every release of a game loads the saves of every earlier release; declared
   migrations run. A save whose line an update removed continues a little
   earlier with a short notice; saves inside subroutines and at menus follow
@@ -606,6 +609,12 @@ draft release notes, [docs/releases/0.1.0.md](docs/releases/0.1.0.md).
   lands at its end, the stage the same as playing through. Two animations of
   one target in a row both land while skipping, and a built-in command given
   typed numbers or switches in Runtime IR now uses them.
+- A line the Preview (native and WASM) jumps to shows as it rests, as in
+  the Player: the HUD's show transitions have ended (a message window that
+  slides in was left translucent and low) and the wait mark follows the last
+  character. Its stock screens use the project's UI font (`player.uiFont`,
+  else its language's first font) instead of the built-in bold face. CI
+  compares the WASM Preview's message window with the QA Player's.
 - The Preview (native and WASM) knows the project's screens as routes and
   draws one where the Story or an extension opens it (Map select's map at
   the choice after `[map.open]`), and back to the HUD when it closes. An

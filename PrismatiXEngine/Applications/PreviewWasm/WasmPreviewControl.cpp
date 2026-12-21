@@ -221,8 +221,11 @@ int WasmPreview::Control(const char* envelopeUtf8) {
                 m_choices.push_back(choice.text);
         }
         m_paused = true;
-        if (!m_uiPreviewActive)
+        if (!m_uiPreviewActive) {
             (void)m_hud.ShowHUD(CurrentDialogueView());
+            m_hud.FinishShowTransitions();
+            m_settleHudFrames = 2;
+        }
         m_lastFocus.clear();
         m_lastVmState.clear();
         m_protocol.Emit(
@@ -235,6 +238,9 @@ int WasmPreview::Control(const char* envelopeUtf8) {
                  {"operationTotal", m_operationSourceIds.size()}}
                 .dump());
         EmitFocus(true);
+        // The first of those frames now: the frame drawn after a seek shows
+        // the line at rest, its wait mark after its last character.
+        if (m_settleHudFrames > 0) (void)Tick(0.0);
     } else if (command == "applyTimeline") {
         const auto timelineValue = payload.find("timeline");
         const std::string timelineId = payload.value(

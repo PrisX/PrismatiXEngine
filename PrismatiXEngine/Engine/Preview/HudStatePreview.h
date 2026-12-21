@@ -10,6 +10,7 @@
 #include "Engine/Preview/UiSampleData.h"
 #include "Engine/UI/GalgameUI.h"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <string_view>
@@ -25,6 +26,13 @@ namespace px::preview {
 // to the dialog kind it shows (the operation's own name when left out).
 using ConfirmKinds = std::map<std::string, std::string, std::less<>>;
 [[nodiscard]] ConfirmKinds ReadConfirmKinds(std::string_view projectSettingsJson);
+
+// The font controls without their own draw in, chosen as the Player chooses
+// it: the project's player.uiFont, else the locale's first font, else the
+// stock UI font. `exists` says whether the project has a file.
+[[nodiscard]] std::string ProjectUiFont(std::string_view projectSettingsJson,
+                                        const std::vector<std::string>& localeFonts,
+                                        const std::function<bool(const std::string&)>& exists);
 
 // Defines what the Player defines for its dialogs (dialog.visible,
 // dialog.skipNext, dialog.kind.<kind>), so a HUD with a ConfirmDialog binds

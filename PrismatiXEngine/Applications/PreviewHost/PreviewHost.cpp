@@ -584,6 +584,10 @@ void PreviewHost::Frame() {
     int height = 0;
     m_runtime->Renderer().GetLogicalSize(width, height);
     const bool consumed = m_hud.Update(input, width, height, delta);
+    if (m_settleHudFrames > 0) {
+        m_hud.FinishShowTransitions();
+        --m_settleHudFrames;
+    }
     // On the HUD, or under a story overlay (the phone), a click no control
     // took advances the Story, as in the Player.
     if (!consumed && input.LeftClick() && m_core.ClickAdvancesStory(m_hud)) {
